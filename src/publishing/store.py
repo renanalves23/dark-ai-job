@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import stat
 import threading
 import time
 from typing import Any, Literal
@@ -138,18 +139,21 @@ class TokenCipher:
             raise ValueError("Decrypted payload is not valid UTF-8") from exc
 
 
-def _write_json_file(path: Path, payload: Any, mode: int | None = None) -> None:
+def _write_bytes_atomic(path: Path, data: bytes, mode: int | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
-    tmp_path.write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
     if mode is not None:
-        os.chmod(tmp_path, mode)
+        fd = os.open(str(tmp_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+    else:
+        tmp_path.write_bytes(data)
     os.replace(tmp_path, path)
-    if mode is not None:
-        os.chmod(path, mode)
+
+
+def _write_json_file(path: Path, payload: Any, mode: int | None = None) -> None:
+    data = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+    _write_bytes_atomic(path, data, mode=mode)
 
 
 class PublishingStore:
@@ -186,17 +190,14 @@ class PublishingStore:
             return env_secret
 
         if self._secret_key_path.is_file():
-            os.chmod(self._secret_key_path, 0o600)
+            if stat.S_IMODE(self._secret_key_path.stat().st_mode) != 0o600:
+                os.chmod(self._secret_key_path, 0o600)
             key_bytes = self._secret_key_path.read_bytes()
             if len(key_bytes) >= 32:
                 return key_bytes
 
         new_key = secrets.token_bytes(32)
-        tmp_path = self._secret_key_path.with_name(f".secret_key.{secrets.token_hex(4)}.tmp")
-        tmp_path.write_bytes(new_key)
-        os.chmod(tmp_path, 0o600)
-        os.replace(tmp_path, self._secret_key_path)
-        os.chmod(self._secret_key_path, 0o600)
+        _write_bytes_atomic(self._secret_key_path, new_key, mode=0o600)
         return new_key
 
     def _read_config_raw(self) -> dict[str, Any]:
@@ -573,6 +574,12 @@ class PublishingStore:
 
         if changed:
             self._persist_uploads()
+
+        # Sweep orphaned staged files left over from interrupted runs
+        if self.staging_dir.is_dir():
+            for staged in self.staging_dir.iterdir():
+                if staged.is_file():
+                    staged.unlink(missing_ok=True)
 
     def _persist_uploads(self) -> None:
         ordered = sorted(

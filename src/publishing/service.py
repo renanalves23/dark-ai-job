@@ -414,16 +414,17 @@ class PublishingService:
         cancel_event: threading.Event,
     ) -> None:
         try:
-            job = self.store.get_upload(publish_id)
-            if job is None or job.status == "cancelled":
-                return
-            if cancel_event.is_set():
-                self._mark_cancelled(publish_id)
-                return
+            with self._lock:
+                job = self.store.get_upload(publish_id)
+                if job is None or job.status == "cancelled":
+                    return
+                if cancel_event.is_set():
+                    self._mark_cancelled(publish_id)
+                    return
 
-            job = job.model_copy(update={"status": "uploading", "updated_at": time.time()})
-            self.store.upsert_upload(job)
-            self._broadcast_upload(job)
+                job = job.model_copy(update={"status": "uploading", "updated_at": time.time()})
+                self.store.upsert_upload(job)
+                self._broadcast_upload(job)
 
             account = self.store.get_account_with_tokens(job.account_id)
             if account is None:
@@ -504,7 +505,7 @@ class PublishingService:
                     "video_url": result.video_url,
                     "studio_url": result.studio_url,
                     "quota_cost": result.quota_cost,
-                    "error": None,
+                    "error": result.warning,
                     "updated_at": time.time(),
                 }
             )

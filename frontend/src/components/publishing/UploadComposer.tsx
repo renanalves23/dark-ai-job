@@ -92,6 +92,20 @@ export default function UploadComposer({
     }
   }, [selectedAccount])
 
+  useEffect(() => {
+    if (clipOptions.length === 0) return
+    const exists = clipOptions.some(
+      (c) => `${c.jobId}::${c.clip.name}` === selectedClipKey,
+    )
+    if (!selectedClipKey || !exists) {
+      const first = clipOptions[0]
+      setSelectedClipKey(`${first.jobId}::${first.clip.name}`)
+      if (!localFile) {
+        setSourceMode('clip')
+      }
+    }
+  }, [clipOptions, selectedClipKey, localFile])
+
   const selectedClipOption = useMemo(
     () =>
       clipOptions.find(
@@ -381,7 +395,7 @@ export default function UploadComposer({
           </label>
           <input
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/jpeg,image/png"
             onChange={(e) => setThumbnailFile(e.target.files?.[0] ?? null)}
             className="input-field py-2 text-xs"
           />

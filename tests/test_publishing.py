@@ -9,6 +9,7 @@ import threading
 import time
 import unittest
 
+import httpx
 from fastapi.testclient import TestClient
 
 from src.engine import PipelineEngine, WorkspacePaths
@@ -22,6 +23,7 @@ from src.publishing import (
     TokenCipher,
     TokenRefreshResult,
     UploadCancelledError,
+    YouTubeProvider,
 )
 from src.web import create_app
 
@@ -313,6 +315,7 @@ class TestYouTubePublishing(unittest.TestCase):
                 # 3. Local file upload with cancellation
                 gate = threading.Event()
                 cancel_provider = FakeYouTubeProvider(slow_cancel_gate=gate)
+                cancel_provider.exchange_count = 1
                 pub_service.youtube_provider = cancel_provider
 
                 local_resp = client.post(
@@ -329,6 +332,135 @@ class TestYouTubePublishing(unittest.TestCase):
 
                 cancelled_job = _wait_for_upload_terminal(client, local_id)
                 self.assertEqual(cancelled_job["status"], "cancelled")
+
+                # 4. Verify staging directory is cleaned up after worker finally block
+                deadline = time.time() + 1.5
+                while list(store.staging_dir.iterdir()) and time.time() < deadline:
+                    time.sleep(0.02)
+                self.assertEqual(list(store.staging_dir.iterdir()), [])
+
+                # 5. Verify OAuth state TTL expiry & delete_account default reassignment
+                expired = pub_service.start_youtube_oauth()
+                with pub_service._lock:
+                    pub_service._oauth_states[expired["state"]] = time.time() - 10
+                exp_resp = client.get(
+                    f"/api/publishing/youtube/oauth/callback?code=c&state={expired['state']}"
+                )
+                self.assertEqual(exp_resp.status_code, 400)
+
+                s2 = client.post("/api/publishing/youtube/oauth/start").json()["state"]
+                c2 = client.get(f"/api/publishing/youtube/oauth/callback?code=c2&state={s2}")
+                self.assertEqual(c2.status_code, 200)
+                accs = client.get("/api/publishing/accounts").json()["accounts"]
+                self.assertEqual(len(accs), 2)
+                del_resp = client.delete(f"/api/publishing/accounts/{acc_id}")
+                self.assertEqual(del_resp.status_code, 200)
+                remaining = client.get("/api/publishing/accounts").json()["accounts"]
+                self.assertEqual(len(remaining), 1)
+                self.assertTrue(remaining[0]["is_default"])
+
+    def test_youtube_provider_http_resumable_and_multipart_related(self) -> None:
+        seen: list[tuple[str, str, dict[str, str], bytes]] = []
+        chunk_calls = 0
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal chunk_calls
+            body = request.read()
+            seen.append(
+                (
+                    request.method,
+                    str(request.url),
+                    {k.lower(): v for k, v in request.headers.items()},
+                    body,
+                )
+            )
+            url_str = str(request.url)
+            if "oauth2.googleapis.com/token" in url_str:
+                return httpx.Response(
+                    200,
+                    json={
+                        "access_token": "acc_1",
+                        "refresh_token": "ref_1",
+                        "expires_in": 3600,
+                    },
+                )
+            if "youtube/v3/channels" in url_str:
+                return httpx.Response(
+                    200,
+                    json={
+                        "items": [
+                            {
+                                "id": "UC_REAL_1",
+                                "snippet": {
+                                    "title": "Real Channel",
+                                    "customUrl": "@real",
+                                    "thumbnails": {"default": {"url": "https://img/1.jpg"}},
+                                },
+                            }
+                        ]
+                    },
+                )
+            if "upload/youtube/v3/videos" in url_str:
+                payload = json.loads(body.decode("utf-8"))
+                self.assertEqual(payload["status"]["privacyStatus"], "private")
+                self.assertEqual(payload["status"]["publishAt"], "2027-01-01T12:00:00Z")
+                return httpx.Response(
+                    200,
+                    headers={"Location": "https://upload.example.com/session/abc"},
+                )
+            if "upload.example.com/session/abc" in url_str:
+                chunk_calls += 1
+                if chunk_calls == 1:
+                    return httpx.Response(308)
+                return httpx.Response(200, json={"id": "yt_real_999"})
+            if "thumbnails/set" in url_str:
+                return httpx.Response(200, json={"items": []})
+            if "youtube/v3/captions" in url_str:
+                ct = request.headers.get("content-type", "")
+                self.assertTrue(ct.startswith("multipart/related; boundary="))
+                self.assertIn(b"Content-Type: application/json; charset=UTF-8", body)
+                self.assertIn(b"Content-Type: application/x-subrip", body)
+                return httpx.Response(200, json={"id": "cap_1"})
+            return httpx.Response(404)
+
+        provider = YouTubeProvider(
+            chunk_size=5,
+            transport=httpx.MockTransport(handler),
+        )
+        exchanged = provider.exchange_code("cid", "csec", "http://localhost/cb", "code123")
+        self.assertEqual(exchanged.channel_id, "UC_REAL_1")
+
+        refreshed = provider.refresh_access_token("cid", "csec", "ref_1")
+        self.assertEqual(refreshed.access_token, "acc_1")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vid = root / "clip.mp4"
+            vid.write_bytes(b"0123456789")  # 10 bytes -> 2 chunks of 5 bytes
+            thumb = root / "thumb.jpg"
+            thumb.write_bytes(b"\xff\xd8\xff")
+            srt = root / "clip.srt"
+            srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nHi\n", encoding="utf-8")
+
+            progress_events: list[tuple[int, int]] = []
+            res = provider.upload_video(
+                access_token="acc_1",
+                req=ProviderUploadRequest(
+                    video_path=vid,
+                    title="Test",
+                    description="Desc",
+                    privacy_status="public",
+                    publish_at="2027-01-01T12:00:00Z",
+                    thumbnail_path=thumb,
+                    captions_path=srt,
+                ),
+                on_progress=lambda b, t: progress_events.append((b, t)),
+                cancel_event=threading.Event(),
+            )
+            self.assertEqual(res.video_id, "yt_real_999")
+            self.assertEqual(res.quota_cost, 2050)
+            self.assertIsNone(res.warning)
+            self.assertEqual(progress_events, [(5, 10), (10, 10)])
 
 
 if __name__ == "__main__":

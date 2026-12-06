@@ -41,7 +41,15 @@ export default function AccountsManager({
   const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
+    const allowedOrigins = new Set([
+      window.location.origin,
+      'http://localhost:8000',
+      'http://127.0.0.1:8000',
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+    ])
     const onMessage = (event: MessageEvent) => {
+      if (!allowedOrigins.has(event.origin)) return
       const data = event.data as
         | { type?: string; ok?: boolean; error?: string; account?: ConnectedAccount }
         | undefined

@@ -269,7 +269,9 @@ def create_publishing_router(service: PublishingService, job_store: JobStore) ->
             return HTMLResponse(content=html_body, status_code=400)
 
         try:
-            account = service.complete_youtube_oauth(code=code, state=state)
+            account = await asyncio.to_thread(
+                service.complete_youtube_oauth, code=code, state=state
+            )
             html_body = _oauth_popup_html(
                 ok=True,
                 message=f"Canal '{account.channel_title}' conectado com sucesso! Você pode fechar esta janela.",
@@ -398,6 +400,18 @@ def create_publishing_router(service: PublishingService, job_store: JobStore) ->
         parsed_tags: list[str] = list(meta_obj.tags)
         if tags and not parsed_tags:
             parsed_tags = [t.strip() for t in tags.split(",") if t.strip()]
+
+        target_account_id = meta_obj.account_id or account_id
+        account_exists = (
+            service.store.get_account_with_tokens(target_account_id)
+            if target_account_id
+            else service.store.get_default_account("youtube")
+        )
+        if account_exists is None:
+            raise HTTPException(
+                status_code=400,
+                detail="No connected YouTube account available for publishing",
+            )
 
         staging_dir = service.store.staging_dir
         token = secrets.token_hex(6)

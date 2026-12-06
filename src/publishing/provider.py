@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import json
 import mimetypes
 from pathlib import Path
+import secrets
 import threading
 from typing import Any, Protocol
 from urllib.parse import urlencode
@@ -92,6 +93,7 @@ class ProviderUploadResult:
     video_url: str
     studio_url: str
     quota_cost: int
+    warning: str | None = None
 
 
 class PublishProvider(Protocol):
@@ -176,9 +178,18 @@ def parse_google_error(resp: httpx.Response) -> ProviderError:
 class YouTubeProvider:
     """YouTube Data API v3 OAuth & Resumable Upload provider via httpx."""
 
-    def __init__(self, chunk_size: int = UPLOAD_CHUNK_SIZE, timeout: float = 60.0) -> None:
+    def __init__(
+        self,
+        chunk_size: int = UPLOAD_CHUNK_SIZE,
+        timeout: float = 60.0,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
         self.chunk_size = chunk_size
         self.timeout = timeout
+        self.transport = transport
+
+    def _client(self) -> httpx.Client:
+        return httpx.Client(timeout=self.timeout, transport=self.transport)
 
     def build_auth_url(self, client_id: str, redirect_uri: str, state: str) -> str:
         params = {
@@ -200,17 +211,20 @@ class YouTubeProvider:
         redirect_uri: str,
         code: str,
     ) -> OAuthExchangeResult:
-        with httpx.Client(timeout=self.timeout) as client:
-            token_resp = client.post(
-                YOUTUBE_OAUTH_TOKEN_URL,
-                data={
-                    "code": code,
-                    "client_id": client_id,
-                    "client_secret": client_secret,
-                    "redirect_uri": redirect_uri,
-                    "grant_type": "authorization_code",
-                },
-            )
+        with self._client() as client:
+            try:
+                token_resp = client.post(
+                    YOUTUBE_OAUTH_TOKEN_URL,
+                    data={
+                        "code": code,
+                        "client_id": client_id,
+                        "client_secret": client_secret,
+                        "redirect_uri": redirect_uri,
+                        "grant_type": "authorization_code",
+                    },
+                )
+            except httpx.HTTPError as exc:
+                raise ProviderError(f"OAuth token exchange failed: {exc}") from exc
             if token_resp.status_code >= 400:
                 raise parse_google_error(token_resp)
             token_data = token_resp.json()
@@ -220,11 +234,14 @@ class YouTubeProvider:
             if not access_token:
                 raise ProviderError("Google token endpoint did not return an access_token")
 
-            chan_resp = client.get(
-                YOUTUBE_CHANNELS_URL,
-                params={"part": "snippet", "mine": "true"},
-                headers={"Authorization": f"Bearer {access_token}"},
-            )
+            try:
+                chan_resp = client.get(
+                    YOUTUBE_CHANNELS_URL,
+                    params={"part": "snippet", "mine": "true"},
+                    headers={"Authorization": f"Bearer {access_token}"},
+                )
+            except httpx.HTTPError as exc:
+                raise ProviderError(f"YouTube channel lookup failed: {exc}") from exc
             if chan_resp.status_code >= 400:
                 raise parse_google_error(chan_resp)
             chan_data = chan_resp.json()
@@ -263,16 +280,19 @@ class YouTubeProvider:
         client_secret: str,
         refresh_token: str,
     ) -> TokenRefreshResult:
-        with httpx.Client(timeout=self.timeout) as client:
-            resp = client.post(
-                YOUTUBE_OAUTH_TOKEN_URL,
-                data={
-                    "client_id": client_id,
-                    "client_secret": client_secret,
-                    "refresh_token": refresh_token,
-                    "grant_type": "refresh_token",
-                },
-            )
+        with self._client() as client:
+            try:
+                resp = client.post(
+                    YOUTUBE_OAUTH_TOKEN_URL,
+                    data={
+                        "client_id": client_id,
+                        "client_secret": client_secret,
+                        "refresh_token": refresh_token,
+                        "grant_type": "refresh_token",
+                    },
+                )
+            except httpx.HTTPError as exc:
+                raise ProviderError(f"OAuth token refresh failed: {exc}") from exc
             if resp.status_code >= 400:
                 raise parse_google_error(resp)
             data = resp.json()
@@ -322,7 +342,7 @@ class YouTubeProvider:
             "status": status_payload,
         }
 
-        with httpx.Client(timeout=self.timeout) as client:
+        with self._client() as client:
             init_resp = client.post(
                 YOUTUBE_VIDEOS_UPLOAD_URL,
                 params={"uploadType": "resumable", "part": "snippet,status"},
@@ -351,22 +371,30 @@ class YouTubeProvider:
             )
 
             quota_cost = QUOTA_VIDEO_UPLOAD
+            warnings: list[str] = []
 
-            if req.thumbnail_path and req.thumbnail_path.is_file():
-                self._upload_thumbnail(client, access_token, video_id, req.thumbnail_path)
-                quota_cost += QUOTA_THUMBNAIL_SET
+            if req.thumbnail_path and req.thumbnail_path.is_file() and not cancel_event.is_set():
+                try:
+                    self._upload_thumbnail(client, access_token, video_id, req.thumbnail_path)
+                    quota_cost += QUOTA_THUMBNAIL_SET
+                except (ProviderError, httpx.HTTPError) as exc:
+                    warnings.append(f"Thumbnail upload failed: {exc}")
 
-            if req.captions_path and req.captions_path.is_file():
-                self._upload_captions(
-                    client, access_token, video_id, req.captions_path, req.default_language
-                )
-                quota_cost += QUOTA_CAPTION_INSERT
+            if req.captions_path and req.captions_path.is_file() and not cancel_event.is_set():
+                try:
+                    self._upload_captions(
+                        client, access_token, video_id, req.captions_path, req.default_language
+                    )
+                    quota_cost += QUOTA_CAPTION_INSERT
+                except (ProviderError, httpx.HTTPError) as exc:
+                    warnings.append(f"Captions upload failed: {exc}")
 
         return ProviderUploadResult(
             video_id=video_id,
             video_url=f"https://www.youtube.com/watch?v={video_id}",
             studio_url=f"https://studio.youtube.com/video/{video_id}/edit",
             quota_cost=quota_cost,
+            warning="; ".join(warnings) if warnings else None,
         )
 
     def _stream_resumable_chunks(
@@ -451,15 +479,25 @@ class YouTubeProvider:
                     "name": "Subtitles",
                 }
             }
-        )
+        ).encode("utf-8")
+        caption_bytes = captions_path.read_bytes()
+        boundary = f"cuts_maker_{secrets.token_hex(12)}"
+        body = (
+            f"--{boundary}\r\n"
+            f"Content-Type: application/json; charset=UTF-8\r\n\r\n"
+        ).encode("utf-8") + snippet_meta + (
+            f"\r\n--{boundary}\r\n"
+            f"Content-Type: application/x-subrip\r\n\r\n"
+        ).encode("utf-8") + caption_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
         resp = client.post(
             YOUTUBE_CAPTIONS_UPLOAD_URL,
             params={"part": "snippet", "uploadType": "multipart"},
-            headers={"Authorization": f"Bearer {access_token}"},
-            files={
-                "metadata": ("metadata.json", snippet_meta.encode("utf-8"), "application/json"),
-                "data": (captions_path.name, captions_path.read_bytes(), "application/x-subrip"),
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": f"multipart/related; boundary={boundary}",
             },
+            content=body,
         )
         if resp.status_code >= 400:
             raise parse_google_error(resp)

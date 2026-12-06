@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -53,6 +53,12 @@ export default function YouTubeSetupWizard({
   const [redirectUri, setRedirectUri] = useState(
     config?.redirect_uri || DEFAULT_REDIRECT_URI,
   )
+
+  useEffect(() => {
+    if (config?.redirect_uri) {
+      setRedirectUri(config.redirect_uri)
+    }
+  }, [config?.redirect_uri])
   const [copiedUri, setCopiedUri] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [saving, setSaving] = useState(false)

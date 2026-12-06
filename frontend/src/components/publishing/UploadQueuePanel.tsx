@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ExternalLink, Loader2, Square, Upload, Youtube } from 'lucide-react'
 import { clsx } from 'clsx'
 import { cancelPublishUpload } from '../../api/publishingClient'
@@ -39,6 +40,19 @@ const STATUS_BADGE: Record<
 }
 
 export default function UploadQueuePanel({ uploads }: UploadQueuePanelProps) {
+  const [cancelError, setCancelError] = useState<string | null>(null)
+
+  const handleCancel = async (publishId: string) => {
+    setCancelError(null)
+    try {
+      await cancelPublishUpload(publishId)
+    } catch (err) {
+      setCancelError(
+        err instanceof Error ? err.message : 'Erro ao cancelar upload',
+      )
+    }
+  }
+
   if (uploads.length === 0) {
     return (
       <div className="panel p-10 text-center space-y-2">
@@ -56,6 +70,11 @@ export default function UploadQueuePanel({ uploads }: UploadQueuePanelProps) {
 
   return (
     <div className="space-y-3">
+      {cancelError && (
+        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/40 text-red-300 text-xs font-mono">
+          {cancelError}
+        </div>
+      )}
       {uploads.map((item) => {
         const badge = STATUS_BADGE[item.status] ?? STATUS_BADGE.queued
         const isActive =
@@ -94,7 +113,7 @@ export default function UploadQueuePanel({ uploads }: UploadQueuePanelProps) {
                 {isActive && (
                   <button
                     type="button"
-                    onClick={() => void cancelPublishUpload(item.publish_id)}
+                    onClick={() => void handleCancel(item.publish_id)}
                     className="btn-danger py-1.5 px-3 text-xs inline-flex items-center gap-1.5"
                   >
                     <Square className="w-3 h-3" />

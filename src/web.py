@@ -97,9 +97,15 @@ def create_app(
     pipe_engine = engine or PipelineEngine(workspace=ws)
     store = JobStore(workspace=ws, engine=pipe_engine)
     root_dir = Path(__file__).resolve().parent.parent
-    publisher = publishing_service or PublishingService(
-        PublishingStore(root_dir / ".data" / "publishing", env_path=root_dir / ".env")
-    )
+    if publishing_service is not None:
+        publisher = publishing_service
+    elif workspace is not None:
+        ws_root = ws.audios_in.parent.parent
+        publisher = PublishingService(PublishingStore(ws_root / ".data" / "publishing"))
+    else:
+        publisher = PublishingService(
+            PublishingStore(root_dir / ".data" / "publishing", env_path=root_dir / ".env")
+        )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
