@@ -4,7 +4,7 @@
 
 **Blocked by:** 03: Strict TypeScript Dashboard with Real Telemetry, Upload, and Job History
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] When a **Job** enters `awaiting_review` (or when inspecting cuts on a completed **Job**), creators can preview the **Source Media** segment, edit `title`, `adjusted_start`, `adjusted_end`, and `approved` state for each **Curated Cut**, and render approved clips.
-- [ ] Clicking any **Rendered Clip** in the gallery opens an inline HTML5 `<video>` or `<audio>` player streaming from the backend with working scrubbing, and clicking Download saves the real `.mp4` / `.mp3` file.
+- [x] When a **Job** enters `awaiting_review` (or when inspecting cuts on a completed **Job**), creators can preview the **Source Media** segment, edit `title`, `adjusted_start`, `adjusted_end`, and `approved` state for each **Curated Cut**, and render approved clips.
+- [x] Clicking any **Rendered Clip** in the gallery opens an inline HTML5 `<video>` or `<audio>` player streaming from the backend with working scrubbing, and clicking Download saves the real `.mp4` / `.mp3` file.

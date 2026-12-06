@@ -4,8 +4,8 @@
 
 **Blocked by:** 02: Typed REST + SSE Web Adapter, Media Upload, and Disk-Backed Job Store
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Frontend compiles cleanly under `tsc --noEmit` (`strict: true`) and `vite build` with zero `socket.io-client` dependencies and zero dynamic Tailwind class-name string interpolation.
-- [ ] Users can either pick an existing file from `audios/in` / `videos/in` or upload a new media file with live upload progress, configure **Job** parameters (including **Review Mode** toggle), start, and cancel **Jobs**.
-- [ ] Connection status badge accurately reflects live backend health, elapsed timer ticks smoothly only while a **Job** is active, and refreshing the page restores existing **Jobs** and their artifacts from the API.
+- [x] Frontend compiles cleanly under `tsc --noEmit` (`strict: true`) and `vite build` with zero `socket.io-client` dependencies and zero dynamic Tailwind class-name string interpolation.
+- [x] Users can either pick an existing file from `audios/in` / `videos/in` or upload a new media file with live upload progress, configure **Job** parameters (including **Review Mode** toggle), start, and cancel **Jobs**.
+- [x] Connection status badge accurately reflects live backend health, elapsed timer ticks smoothly only while a **Job** is active, and refreshing the page restores existing **Jobs** and their artifacts from the API.
