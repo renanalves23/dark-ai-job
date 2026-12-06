@@ -1,0 +1,42 @@
+# OS & Editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Local Models & Media Workspaces
+models/
+output/
+audio.mp3
+sample_3min.mp3
+*.mp3
+*.mp4
+*.mkv
+*.mov
+*.wav
+*.flac
+*.ogg
+*.m4a
+*.webm
+
+audios/in/*
+!audios/in/.gitkeep
+audios/out/*
+!audios/out/.gitkeep
+videos/in/*
+!videos/in/.gitkeep
+videos/out/*
+!videos/out/.gitkeep

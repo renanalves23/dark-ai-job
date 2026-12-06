@@ -1,0 +1,15 @@
+version: "3.9"
+
+services:
+  audio-cuts:
+    build: .
+    image: audio-cuts:latest
+    container_name: audio-cuts
+    volumes:
+      - .:/app
+    working_dir: /app
+    environment:
+      - OLLAMA_HOST=http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: python pipeline.py
