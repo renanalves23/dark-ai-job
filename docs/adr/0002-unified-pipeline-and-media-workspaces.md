@@ -1,0 +1,3 @@
+# Unify CLI and Web Behind One PipelineEngine Over Canonical Media Workspaces
+
+Both the CLI (`pipeline.py`) and the Web Dashboard execute **Jobs** through a single deep module (`PipelineEngine`) operating on the canonical workspace folders `audios/in`, `audios/out`, `videos/in`, and `videos/out` rather than maintaining separate orchestration code or a parallel `output/` folder. Having one engine and one disk layout guarantees identical audio-to-video matching, caching, **Review Mode** curation (`feedback.json`), and **Rendered Clip** discovery across CLI runs, browser refreshes, and server restarts.
