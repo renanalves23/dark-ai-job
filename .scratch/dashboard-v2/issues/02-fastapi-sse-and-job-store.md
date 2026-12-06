@@ -4,10 +4,10 @@
 
 **Blocked by:** 01: Deep Pipeline Engine, Shifted Subtitles, and Review Mode Core
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `GET /api/media` lists available audio and video **Source Media** in `audios/in` and `videos/in` along with paired video detection, and `POST /api/media/upload` streams uploaded media into the right workspace directory.
-- [ ] `POST /api/jobs` enqueues a **Job** (supporting both **Auto-Cut Mode** and **Review Mode**), `GET /api/jobs` and `GET /api/jobs/{id}` return current + disk-hydrated **Jobs**, and `POST /api/jobs/{id}/cancel` cancels queued or running **Jobs**.
-- [ ] `POST /api/jobs/{id}/review` saves **Curated Cuts** (approval, adjusted start/end, title, notes) and triggers the `cut` **Stage** to produce **Rendered Clips**.
-- [ ] `GET /api/jobs/{id}/events` streams real-time SSE snapshots and incremental events (`status`, `stage`, `progress`, `log`, `stats`, `cuts`, `clip`, `complete`, `error`).
-- [ ] Media streaming endpoints serve **Source Media** and **Rendered Clips** with HTTP Range support and optional download attachment headers.
+- [x] `GET /api/media` lists available audio and video **Source Media** in `audios/in` and `videos/in` along with paired video detection, and `POST /api/media/upload` streams uploaded media into the right workspace directory.
+- [x] `POST /api/jobs` enqueues a **Job** (supporting both **Auto-Cut Mode** and **Review Mode**), `GET /api/jobs` and `GET /api/jobs/{id}` return current + disk-hydrated **Jobs**, and `POST /api/jobs/{id}/cancel` cancels queued or running **Jobs**.
+- [x] `POST /api/jobs/{id}/review` saves **Curated Cuts** (approval, adjusted start/end, title, notes) and triggers the `cut` **Stage** to produce **Rendered Clips**.
+- [x] `GET /api/jobs/{job_id}/events` streams real-time SSE snapshots and incremental events (`status`, `stage`, `progress`, `log`, `stats`, `cuts`, `clip`, `complete`, `error`).
+- [x] Media streaming endpoints serve **Source Media** and **Rendered Clips** with HTTP Range support and optional download attachment headers.
