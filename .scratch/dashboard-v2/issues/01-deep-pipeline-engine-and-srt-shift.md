@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Running a **Job** in **Auto-Cut Mode** executes `ingest`, `transcribe`, `analyze`, and `cut` over `audios/{in,out}` and `videos/{in,out}`, automatically pairing matching **Source Media** video by stem and emitting monotonic stage progress events.
-- [ ] Running a **Job** in **Review Mode** halts cleanly at `awaiting_review` after `analyze`, persists initial **Curated Cuts**, and later resumes `cut` using approved and timestamp/title-adjusted **Curated Cuts**.
-- [ ] Burning subtitles generates a clip-scoped `.srt` whose cue timestamps are shifted relative to each clip's padded start offset rather than episode zero.
-- [ ] Triggering cancellation halts execution cooperatively between segments/chunks/clips without corrupting cached workspace files.
-- [ ] Existing CLI flags (`--from-stage`, `--force`, `--burn-subs`, duration/score filters) continue to work through the unified engine.
+- [x] Running a **Job** in **Auto-Cut Mode** executes `ingest`, `transcribe`, `analyze`, and `cut` over `audios/{in,out}` and `videos/{in,out}`, automatically pairing matching **Source Media** video by stem and emitting monotonic stage progress events.
+- [x] Running a **Job** in **Review Mode** halts cleanly at `awaiting_review` after `analyze`, persists initial **Curated Cuts**, and later resumes `cut` using approved and timestamp/title-adjusted **Curated Cuts**.
+- [x] Burning subtitles generates a clip-scoped `.srt` whose cue timestamps are shifted relative to each clip's padded start offset rather than episode zero.
+- [x] Triggering cancellation halts execution cooperatively between segments/chunks/clips without corrupting cached workspace files.
+- [x] Existing CLI flags (`--from-stage`, `--force`, `--burn-subs`, duration/score filters) continue to work through the unified engine.

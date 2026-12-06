@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 import os
 from pathlib import Path
 from typing import Any
 import urllib.error
 import urllib.request
+
+from src.cancellation import JobCancelledError
 
 DEFAULT_OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 DEFAULT_MODEL = "llama3.1:8b"
@@ -162,7 +165,6 @@ def merge_and_filter_cuts(
             }
         )
 
-    # Sort by highest score first, then earliest start time
     valid.sort(key=lambda x: (-x["score"], x["start"]))
 
     selected: list[dict[str, Any]] = []
@@ -183,6 +185,20 @@ def merge_and_filter_cuts(
     return selected
 
 
+def build_curated_cuts_template(cuts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": idx,
+            **cut,
+            "approved": True if cut.get("approved") is None else bool(cut.get("approved")),
+            "adjusted_start": round(float(cut.get("adjusted_start", cut["start"])), 2),
+            "adjusted_end": round(float(cut.get("adjusted_end", cut["end"])), 2),
+            "notes": str(cut.get("notes", "")),
+        }
+        for idx, cut in enumerate(cuts, start=1)
+    ]
+
+
 def analyze_transcript(
     segments: list[dict[str, Any]],
     output_dir: Path,
@@ -194,22 +210,46 @@ def analyze_transcript(
     max_duration: float = 90.0,
     min_score: int = 6,
     force: bool = False,
+    on_progress: Callable[[float, str], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+    llm_caller: Callable[..., list[dict[str, Any]]] | None = None,
 ) -> tuple[Path, list[dict[str, Any]]]:
+    if should_cancel and should_cancel():
+        raise JobCancelledError("Job cancelled before analysis")
+
     cuts_path = output_dir / "cuts.json"
     if not force and cuts_path.exists():
         cached = json.loads(cuts_path.read_text(encoding="utf-8"))
+        if on_progress:
+            on_progress(100.0, f"Loaded cached candidate cuts ({len(cached)} cuts)")
         return cuts_path, cached
 
+    caller = llm_caller or call_ollama_for_cuts
     chunks = chunk_segments(
         segments, window_seconds=window_seconds, overlap_seconds=overlap_seconds
     )
     raw_cuts: list[dict[str, Any]] = []
+    total_chunks = len(chunks)
+
     for idx, chunk in enumerate(chunks, start=1):
-        print(f"Analyzing chunk {idx}/{len(chunks)} with local model '{model}'...")
+        if should_cancel and should_cancel():
+            raise JobCancelledError("Job cancelled during LLM analysis")
+
+        start_pct = round(((idx - 1) / max(1, total_chunks)) * 100.0, 1)
+        msg = f"Analyzing chunk {idx}/{total_chunks} with '{model}'..."
+        print(msg)
+        if on_progress:
+            on_progress(start_pct, msg)
+
         chunk_text = format_chunk_for_prompt(chunk)
-        raw_cuts.extend(
-            call_ollama_for_cuts(chunk_text, model=model, ollama_host=ollama_host)
-        )
+        if chunk_text:
+            raw_cuts.extend(
+                caller(chunk_text, model=model, ollama_host=ollama_host)
+            )
+
+        end_pct = round((idx / max(1, total_chunks)) * 95.0, 1)
+        if on_progress:
+            on_progress(end_pct, f"Completed chunk {idx}/{total_chunks}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     raw_cuts_path = output_dir / "raw_cuts.json"
@@ -230,19 +270,12 @@ def analyze_transcript(
 
     feedback_path = output_dir / "feedback.json"
     if force or not feedback_path.exists():
-        feedback_template = [
-            {
-                **cut,
-                "approved": None,
-                "adjusted_start": cut["start"],
-                "adjusted_end": cut["end"],
-                "notes": "",
-            }
-            for cut in final_cuts
-        ]
         feedback_path.write_text(
-            json.dumps(feedback_template, indent=2, ensure_ascii=False),
+            json.dumps(build_curated_cuts_template(final_cuts), indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+
+    if on_progress:
+        on_progress(100.0, f"Analysis found {len(final_cuts)} candidate cut(s)")
 
     return cuts_path, final_cuts
