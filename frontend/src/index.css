@@ -43,7 +43,7 @@
 
   .panel-glow {
     @apply relative before:absolute before:inset-0 before:rounded-2xl before:border before:border-cyber-500/20 
-           before:opacity-0 hover:before:opacity-100 transition-opacity duration-300;
+           before:opacity-0 hover:before:opacity-100 transition-opacity duration-300 before:pointer-events-none;
   }
 
   .btn-primary {

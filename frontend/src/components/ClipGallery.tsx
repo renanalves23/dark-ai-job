@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Copy, Download, Play, Scissors, X } from 'lucide-react'
+import { Check, Copy, Download, Play, Scissors, Share2, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import type { RenderedClip } from '../types/domain'
 import { formatTimestamp } from '../utils/formatters'
@@ -14,9 +14,10 @@ const LABEL_COLORS: Record<string, string> = {
 
 interface ClipGalleryProps {
   clips: RenderedClip[]
+  onPublishClip?: (clip: RenderedClip) => void
 }
 
-export default function ClipGallery({ clips }: ClipGalleryProps) {
+export default function ClipGallery({ clips, onPublishClip }: ClipGalleryProps) {
   const [selectedClip, setSelectedClip] = useState<RenderedClip | null>(null)
   const [sortBy, setSortBy] = useState<'score' | 'time' | 'duration'>('score')
   const [copiedId, setCopiedId] = useState<number | null>(null)
@@ -129,6 +130,18 @@ export default function ClipGallery({ clips }: ClipGalleryProps) {
                 >
                   <Download className="w-3.5 h-3.5" />
                 </a>
+
+                {onPublishClip && clip.media_type === 'video' && (
+                  <button
+                    type="button"
+                    onClick={() => onPublishClip(clip)}
+                    className="btn-secondary py-2 px-3 text-xs flex items-center justify-center gap-1.5 text-red-300 border-red-500/30 hover:border-red-400/50"
+                    title="Publicar no YouTube"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Publicar</span>
+                  </button>
+                )}
               </div>
             </div>
           )

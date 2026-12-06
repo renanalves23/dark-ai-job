@@ -1,13 +1,18 @@
-import { AlertCircle, BrainCircuit, History, X } from 'lucide-react'
+import { useState } from 'react'
+import { AlertCircle, BrainCircuit, History, Share2, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import ClipGallery from './components/ClipGallery'
 import ControlPanel from './components/ControlPanel'
 import CutReviewStudio from './components/CutReviewStudio'
 import LogConsole from './components/LogConsole'
 import PipelineVisualizer from './components/PipelineVisualizer'
+import PublishingHub from './components/publishing/PublishingHub'
+import QuickPublishModal from './components/publishing/QuickPublishModal'
 import SourceMediaPanel from './components/SourceMediaPanel'
 import StatsPanel from './components/StatsPanel'
 import { useDashboard } from './hooks/useDashboard'
+import { useRoute } from './hooks/useRoute'
+import type { RenderedClip } from './types/domain'
 
 const EMPTY_STATS = {
   duration: 0,
@@ -18,6 +23,8 @@ const EMPTY_STATS = {
 }
 
 export default function App() {
+  const { path, search, navigate } = useRoute()
+  const [publishClipTarget, setPublishClipTarget] = useState<RenderedClip | null>(null)
   const {
     isConnected,
     mediaItems,
@@ -72,7 +79,35 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            {jobs.length > 0 && (
+            <nav className="flex items-center gap-1 p-1 rounded-xl bg-void-800/70 border border-void-700">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className={clsx(
+                  'px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors',
+                  path === '/'
+                    ? 'bg-cyber-500/20 text-cyber-400 border border-cyber-500/30'
+                    : 'text-void-400 hover:text-void-200',
+                )}
+              >
+                Pipeline
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/publishing')}
+                className={clsx(
+                  'px-3 py-1.5 rounded-lg text-xs font-mono font-semibold inline-flex items-center gap-1.5 transition-colors',
+                  path === '/publishing'
+                    ? 'bg-cyber-500/20 text-cyber-400 border border-cyber-500/30'
+                    : 'text-void-400 hover:text-void-200',
+                )}
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Publicação</span>
+              </button>
+            </nav>
+
+            {jobs.length > 0 && path === '/' && (
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-void-800/70 border border-void-700">
                 <History className="w-4 h-4 text-cyber-400" />
                 <select
@@ -129,6 +164,9 @@ export default function App() {
           </div>
         )}
 
+        {path === '/publishing' ? (
+          <PublishingHub jobs={jobs} search={search} />
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left Column */}
           <div className="lg:col-span-8 space-y-6">
@@ -155,7 +193,12 @@ export default function App() {
               />
             )}
 
-            {activeJob && <ClipGallery clips={activeJob.rendered_clips} />}
+            {activeJob && (
+              <ClipGallery
+                clips={activeJob.rendered_clips}
+                onPublishClip={(clip) => setPublishClipTarget(clip)}
+              />
+            )}
 
             <LogConsole
               logs={activeJob?.logs ?? []}
@@ -180,7 +223,18 @@ export default function App() {
             />
           </div>
         </div>
+        )}
       </main>
+
+      {publishClipTarget && activeJob && (
+        <QuickPublishModal
+          jobId={activeJob.job_id}
+          clip={publishClipTarget}
+          onClose={() => setPublishClipTarget(null)}
+          onSuccessGoToQueue={() => navigate('/publishing?tab=queue')}
+          onGoToAccounts={() => navigate('/publishing?tab=accounts')}
+        />
+      )}
     </div>
   )
 }

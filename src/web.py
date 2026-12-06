@@ -27,6 +27,8 @@ from src.engine import (
 )
 from src.ingest import detect_media_type
 from src.jobs import TERMINAL_OR_PAUSED_STATUSES, JobStore
+from src.publishing import PublishingService, PublishingStore
+from src.publishing.routes import create_publishing_router
 
 UPLOAD_CHUNK_BYTES = 1024 * 1024  # 1 MiB
 
@@ -88,11 +90,16 @@ def _media_item_dict(path: Path, category: Literal["audio", "video"], videos_in:
 def create_app(
     workspace: WorkspacePaths | None = None,
     engine: PipelineEngine | None = None,
+    publishing_service: PublishingService | None = None,
 ) -> FastAPI:
     ws = workspace or WorkspacePaths()
     ws.ensure_dirs()
     pipe_engine = engine or PipelineEngine(workspace=ws)
     store = JobStore(workspace=ws, engine=pipe_engine)
+    root_dir = Path(__file__).resolve().parent.parent
+    publisher = publishing_service or PublishingService(
+        PublishingStore(root_dir / ".data" / "publishing", env_path=root_dir / ".env")
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -100,6 +107,7 @@ def create_app(
             yield
         finally:
             store.shutdown()
+            publisher.shutdown()
 
     api = FastAPI(
         title="Cuts Maker AI API",
@@ -112,6 +120,8 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    api.include_router(create_publishing_router(publisher, store))
 
     @api.get("/api/health")
     async def health() -> dict[str, Any]:
@@ -293,6 +303,11 @@ def create_app(
     if index_html.is_file():
         @api.get("/")
         async def serve_spa_index() -> FileResponse:
+            return FileResponse(index_html)
+
+        @api.get("/publishing")
+        @api.get("/publishing/{rest:path}")
+        async def serve_spa_publishing(rest: str = "") -> FileResponse:
             return FileResponse(index_html)
 
     return api
