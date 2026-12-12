@@ -47,3 +47,25 @@ _Avoid_: Feedback item, edited cut
 **Rendered Clip**:
 A standalone exported video or audio file produced during the `cut` **Stage** from an approved **Curated Cut**, optionally with burned subtitles.
 _Avoid_: Output file, cut file, export
+
+### Formats, Framing & Editorial Intelligence
+
+**Cut Format**:
+The target editorial format of a **Candidate Cut**, **Curated Cut**, or **Rendered Clip**: either `video_cut` (horizontal 16:9 long-form highlight, typically 5 to 25 minutes) or `short` (vertical 9:16 short-form clip, 30 to 179 seconds for YouTube Shorts).
+_Avoid_: Clip type, aspect mode
+
+**Output Mode**:
+The format selection configured on a **Job**: `video_cut`, `short`, or `both`.
+_Avoid_: Generation mode, format flag
+
+**Framing Mode**:
+How horizontal **Source Media** is reframed into vertical 9:16 for a `short` **Rendered Clip**: `center_crop` (full-bleed center crop) or `blur_background` (centered 16:9 frame over a blurred vertical canvas).
+_Avoid_: Crop style, vertical layout
+
+**Editorial Profile**:
+A reusable document describing the channel's tone, audience humor, retention hooks, and positive/negative curation examples used to guide highlight discovery during the `analyze` **Stage**.
+_Avoid_: Prompt file, system template
+
+**Child Job**:
+A **Job** derived from an existing `video_cut` **Rendered Clip** to discover and render `short` clips from that clip's time range, reusing the parent's **Transcript** without re-transcribing.
+_Avoid_: Sub-job, follow-up task
