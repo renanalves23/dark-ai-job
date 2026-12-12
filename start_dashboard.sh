@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Ensure Homebrew is in PATH for ffmpeg and other tools
+export PATH="/opt/homebrew/bin:$PATH"
+
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON_BIN="$PROJECT_ROOT/.venv/bin/python"
 

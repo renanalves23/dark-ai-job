@@ -1,15 +1,23 @@
 services:
-  audio-cuts:
-    build: .
-    image: audio-cuts:latest
-    container_name: audio-cuts
-    volumes:
-      - .:/app
-    working_dir: /app
+  cuts-maker:
+    build:
+      context: .
+      dockerfile: dockerfile
+    image: cuts-maker-ai:latest
+    container_name: cuts-maker-ai
     ports:
       - "8000:8000"
+    env_file:
+      - .env
     environment:
       - OLLAMA_HOST=http://host.docker.internal:11434
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    command: python pipeline.py
+    volumes:
+      - ./audios:/app/audios
+      - ./videos:/app/videos
+      - ./models:/app/models
+      - ./profiles:/app/profiles
+      - ./output:/app/output
+      - ./.data:/app/.data
+    restart: unless-stopped

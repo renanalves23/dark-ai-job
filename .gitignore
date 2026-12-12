@@ -20,6 +20,7 @@ frontend/.vite/
 # Local Secrets & Publishing Data
 .env
 .data/
+.compozy/
 
 # Local Models & Media Workspaces
 models/

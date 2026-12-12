@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -14,11 +15,38 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 VENV_PYTHON = PROJECT_ROOT / ".venv" / "bin" / "python"
 
+# Ensure Homebrew is in PATH for ffmpeg and other tools
+HOMEBREW_PATH = "/opt/homebrew/bin"
+
 
 def resolve_python() -> str:
     if VENV_PYTHON.exists():
         return str(VENV_PYTHON)
     return sys.executable
+
+
+def _load_dotenv_defaults(env: dict[str, str], env_path: Path) -> None:
+    """Populate missing env keys from .env without overriding shell environment."""
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in env and value:
+            env[key] = value
+
+
+def get_env_with_homebrew() -> dict[str, str]:
+    """Get environment with Homebrew PATH prepended and .env defaults loaded."""
+    env = os.environ.copy()
+    _load_dotenv_defaults(env, PROJECT_ROOT / ".env")
+    if HOMEBREW_PATH not in env.get("PATH", ""):
+        env["PATH"] = f"{HOMEBREW_PATH}:{env.get('PATH', '')}"
+    return env
 
 
 def stream_process_output(proc: subprocess.Popen[str], prefix: str) -> None:
@@ -50,6 +78,7 @@ def start_backend(python_bin: str, port: int, reload_enabled: bool) -> subproces
         stderr=subprocess.STDOUT,
         text=True,
         bufsize=1,
+        env=get_env_with_homebrew(),
     )
     threading.Thread(target=stream_process_output, args=(proc, "BACKEND"), daemon=True).start()
     return proc
@@ -63,6 +92,7 @@ def start_frontend_dev(port: int) -> subprocess.Popen[str]:
         stderr=subprocess.STDOUT,
         text=True,
         bufsize=1,
+        env=get_env_with_homebrew(),
     )
     threading.Thread(target=stream_process_output, args=(proc, "FRONTEND"), daemon=True).start()
     return proc
@@ -70,7 +100,7 @@ def start_frontend_dev(port: int) -> subprocess.Popen[str]:
 
 def build_frontend() -> None:
     print("Building frontend production bundle...")
-    subprocess.run(["npm", "run", "build"], cwd=FRONTEND_DIR, check=True)
+    subprocess.run(["npm", "run", "build"], cwd=FRONTEND_DIR, check=True, env=get_env_with_homebrew())
 
 
 def main() -> None:
@@ -91,7 +121,7 @@ def main() -> None:
     try:
         if args.mode in ("dev", "frontend-only", "prod") and not (FRONTEND_DIR / "node_modules").exists():
             print("Installing frontend dependencies...")
-            subprocess.run(["npm", "install"], cwd=FRONTEND_DIR, check=True)
+            subprocess.run(["npm", "install"], cwd=FRONTEND_DIR, check=True, env=get_env_with_homebrew())
 
         if args.mode == "prod":
             build_frontend()

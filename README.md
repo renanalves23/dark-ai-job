@@ -35,6 +35,12 @@ Certifique-se de que o **Ollama** esteja rodando localmente (`ollama serve`) e e
 ./start_dashboard.sh
 # ou:
 .venv/bin/python run_dashboard.py --mode dev
+
+# Para liberar as portas padrão do dashboard (3000 e 8000):
+./stop_dashboard.sh
+
+# Ou informar portas específicas:
+./stop_dashboard.sh 3000 8000
 ```
 
 - **Dashboard (Dev)**: http://localhost:3000
