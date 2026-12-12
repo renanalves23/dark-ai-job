@@ -9,6 +9,7 @@ from typing import Any, Literal
 import unicodedata
 
 from src.analyze import (
+    DEFAULT_MIN_CUTS,
     DEFAULT_MODEL,
     DEFAULT_OLLAMA_HOST,
     analyze_transcript,
@@ -93,6 +94,7 @@ class JobConfig:
     min_duration: float = 15.0
     max_duration: float = 90.0
     min_score: int = 6
+    min_cuts: int = DEFAULT_MIN_CUTS
     pad_seconds: float = 0.5
     burn_subtitles: bool = False
     force: bool = False
@@ -300,6 +302,7 @@ class PipelineEngine:
                 min_duration=cfg.min_duration,
                 max_duration=cfg.max_duration,
                 min_score=cfg.min_score,
+                min_cuts=cfg.min_cuts,
                 force=cfg.force,
                 on_progress=lambda pct, msg: emit(
                     {"type": "stage_progress", "stage": "analyze", "progress": pct, "detail": msg}

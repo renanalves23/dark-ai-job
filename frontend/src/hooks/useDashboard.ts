@@ -18,6 +18,7 @@ export const DEFAULT_CONFIG: JobConfig = {
   min_duration: 15,
   max_duration: 90,
   min_score: 6,
+  min_cuts: 3,
   pad_seconds: 0.5,
   burn_subtitles: false,
   force: false,

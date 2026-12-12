@@ -32,6 +32,7 @@ export interface JobConfig {
   min_duration: number
   max_duration: number
   min_score: number
+  min_cuts: number
   pad_seconds: number
   burn_subtitles: boolean
   force: boolean

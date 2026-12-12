@@ -290,6 +290,25 @@ export default function ControlPanel({
                 className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
               />
             </div>
+
+            <div className="col-span-2 space-y-1">
+              <label className="flex justify-between text-xs font-mono text-void-400">
+                <span>MIN GUARANTEED CUTS</span>
+                <span className="text-cyber-400">
+                  {config.min_cuts === 0 ? 'OFF' : `${config.min_cuts} cuts`}
+                </span>
+              </label>
+              <input
+                type="range"
+                min={0}
+                max={10}
+                step={1}
+                disabled={isBusy}
+                value={config.min_cuts}
+                onChange={(e) => onConfigChange('min_cuts', Number(e.target.value))}
+                className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
+              />
+            </div>
           </div>
 
           <div className="space-y-2 pt-2 border-t border-void-700/50">

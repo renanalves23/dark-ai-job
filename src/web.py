@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from src.analyze import DEFAULT_MODEL, DEFAULT_OLLAMA_HOST
+from src.analyze import DEFAULT_MIN_CUTS, DEFAULT_MODEL, DEFAULT_OLLAMA_HOST
 from src.engine import (
     ExecutionMode,
     JobConfig,
@@ -38,6 +38,7 @@ class JobConfigPayload(BaseModel):
     min_duration: float = Field(default=15.0, ge=3.0, le=600.0)
     max_duration: float = Field(default=90.0, ge=10.0, le=900.0)
     min_score: int = Field(default=6, ge=1, le=10)
+    min_cuts: int = Field(default=DEFAULT_MIN_CUTS, ge=0, le=20)
     pad_seconds: float = Field(default=0.5, ge=0.0, le=10.0)
     burn_subtitles: bool = False
     force: bool = False

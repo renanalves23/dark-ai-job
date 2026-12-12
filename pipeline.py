@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from src.analyze import DEFAULT_MODEL, DEFAULT_OLLAMA_HOST
+from src.analyze import DEFAULT_MIN_CUTS, DEFAULT_MODEL, DEFAULT_OLLAMA_HOST
 from src.engine import (
     STAGES,
     JobConfig,
@@ -106,6 +106,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Nota mínima da IA (1-10) para manter o corte (padrão: 6).",
     )
     parser.add_argument(
+        "--min-cuts",
+        type=int,
+        default=DEFAULT_MIN_CUTS,
+        help=f"Número mínimo garantido de cortes por mídia (0 desativa fallback; padrão: {DEFAULT_MIN_CUTS}).",
+    )
+    parser.add_argument(
         "--pad",
         type=float,
         default=0.5,
@@ -139,6 +145,7 @@ def process_item(input_path: Path, args: argparse.Namespace) -> None:
         min_duration=args.min_duration,
         max_duration=args.max_duration,
         min_score=args.min_score,
+        min_cuts=args.min_cuts,
         pad_seconds=args.pad,
         burn_subtitles=args.burn_subs,
         force=args.force,

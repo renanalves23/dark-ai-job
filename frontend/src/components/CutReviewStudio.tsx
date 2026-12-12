@@ -77,7 +77,27 @@ export default function CutReviewStudio({
   }
 
   if (draftCuts.length === 0) {
-    return null
+    if (job.status !== 'awaiting_review') {
+      return null
+    }
+    return (
+      <div className="panel panel-glow border-yellow-500/40 p-6 space-y-2">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 bg-yellow-500/15 rounded-xl border border-yellow-500/30">
+            <Eye className="w-5 h-5 text-yellow-400" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-void-50">
+              CUT CURATION STUDIO (0 CANDIDATE CUTS)
+            </h2>
+            <p className="text-xs text-void-400">
+              No candidate cuts were found for this job. Re-run analysis from Mission Control
+              (or lower <span className="font-mono text-void-200">Min Score</span>) to generate cuts for review.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (

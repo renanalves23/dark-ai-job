@@ -43,7 +43,7 @@
 
   .panel-glow {
     @apply relative before:absolute before:inset-0 before:rounded-2xl before:border before:border-cyber-500/20 
-           before:opacity-0 hover:before:opacity-100 transition-opacity duration-300;
+           before:opacity-0 hover:before:opacity-100 before:pointer-events-none transition-opacity duration-300;
   }
 
   .btn-primary {
@@ -85,7 +85,7 @@
   .progress-fill::after {
     content: '';
     @apply absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent 
-           animate-[shimmer_2s_infinite];
+           animate-[shimmer_2s_infinite] pointer-events-none;
   }
 
   .stat-card {
@@ -135,7 +135,7 @@
   .border-gradient {
     @apply relative before:absolute before:inset-0 before:rounded-2xl 
            before:bg-gradient-to-r before:from-cyber-500/50 before:to-cyber-600/50 
-           before:-z-10 before:opacity-0 hover:before:opacity-100 transition-opacity;
+           before:-z-10 before:opacity-0 hover:before:opacity-100 before:pointer-events-none transition-opacity;
   }
 
   .glass {

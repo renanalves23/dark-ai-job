@@ -251,9 +251,9 @@ export default function PipelineVisualizer({
                       <span className="text-cyber-400">{cfg.model}</span>
                     </div>
                     <div className="px-2.5 py-1.5 rounded-lg bg-void-900/60 text-void-300 flex justify-between">
-                      <span>Bounds / Min Score</span>
+                      <span>Bounds / Score / Min Cuts</span>
                       <span className="text-cyber-400">
-                        {cfg.min_duration}s–{cfg.max_duration}s • {cfg.min_score}/10
+                        {cfg.min_duration}s–{cfg.max_duration}s • {cfg.min_score}/10 • ≥{cfg.min_cuts ?? 3}
                       </span>
                     </div>
                   </div>

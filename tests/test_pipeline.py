@@ -55,6 +55,58 @@ class TestCutsMakerPipeline(unittest.TestCase):
         self.assertEqual(result[0]["title"], "Best funny bit")
         self.assertEqual(result[1]["title"], "Great story")
 
+    def test_merge_and_filter_expands_short_anchors_to_segment_boundaries(self) -> None:
+        segments = [
+            {"start": i * 5.0, "end": (i + 1) * 5.0, "text": f"Sentence {i}"}
+            for i in range(40)  # 0..200s
+        ]
+        # LLM returned only single 5s punchlines (like llama3.1:8b on short quotes)
+        raw = [
+            {"start": 25.0, "end": 30.0, "label": "funny", "score": 9, "title": "Punchline 1", "reason": "Strong hook"},
+            {"start": 120.0, "end": 125.0, "label": "insightful", "score": 8, "title": "Punchline 2", "reason": "Great point"},
+        ]
+        result = merge_and_filter_cuts(
+            raw, min_duration=15.0, max_duration=90.0, min_score=6, segments=segments, min_cuts=2
+        )
+        self.assertEqual(len(result), 2)
+        for cut in result:
+            self.assertGreaterEqual(cut["duration"], 15.0)
+            self.assertLessEqual(cut["duration"], 90.0)
+            self.assertIn("Expanded to full segment context", cut["reason"])
+
+    def test_merge_and_filter_relaxes_score_when_below_min_cuts(self) -> None:
+        segments = [
+            {"start": i * 10.0, "end": (i + 1) * 10.0, "text": f"Segment {i}"}
+            for i in range(20)  # 0..200s
+        ]
+        raw = [
+            {"start": 10.0, "end": 40.0, "label": "story", "score": 4, "title": "Decent story", "reason": "Good arc"},
+            {"start": 80.0, "end": 110.0, "label": "funny", "score": 5, "title": "Light joke", "reason": "Amusing"},
+            {"start": 140.0, "end": 170.0, "label": "insightful", "score": 3, "title": "Context", "reason": "Useful"},
+        ]
+        result = merge_and_filter_cuts(
+            raw, min_duration=15.0, max_duration=90.0, min_score=7, segments=segments, min_cuts=2
+        )
+        self.assertEqual(len(result), 2)
+        titles = {c["title"] for c in result}
+        self.assertEqual(titles, {"Light joke", "Decent story"})
+        for cut in result:
+            self.assertIn("minimum-cuts fallback", cut["reason"])
+
+    def test_merge_and_filter_generates_fallback_windows_when_llm_returns_empty(self) -> None:
+        segments = [
+            {"start": i * 10.0, "end": (i + 1) * 10.0, "text": f"Segment {i}"}
+            for i in range(30)  # 0..300s
+        ]
+        result = merge_and_filter_cuts(
+            [], min_duration=15.0, max_duration=90.0, min_score=6, segments=segments, min_cuts=3
+        )
+        self.assertEqual(len(result), 3)
+        for cut in result:
+            self.assertGreaterEqual(cut["duration"], 15.0)
+            self.assertLessEqual(cut["duration"], 90.0)
+            self.assertIn("fallback window", cut["reason"].lower())
+
     def test_slugify(self) -> None:
         self.assertEqual(slugify("Why AI Podcasts Are Wild!!"), "why_ai_podcasts_are_wild")
 
