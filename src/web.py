@@ -14,7 +14,18 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from src.analyze import DEFAULT_MODEL, DEFAULT_OLLAMA_HOST
+import os
+
+from src.analyze import (
+    DEFAULT_MODEL,
+    DEFAULT_OLLAMA_HOST,
+    DEFAULT_SHORT_MAX_DURATION,
+    DEFAULT_SHORT_MIN_DURATION,
+    DEFAULT_VIDEO_CUT_MAX_DURATION,
+    DEFAULT_VIDEO_CUT_MIN_DURATION,
+    FramingMode,
+    OutputMode,
+)
 from src.engine import (
     ExecutionMode,
     JobConfig,
@@ -27,6 +38,14 @@ from src.engine import (
 )
 from src.ingest import detect_media_type
 from src.jobs import TERMINAL_OR_PAUSED_STATUSES, JobStore
+from src.llm_provider import (
+    LLMProviderName,
+    RECOMMENDED_GEMINI_MODELS,
+    RECOMMENDED_OLLAMA_MODELS,
+    RECOMMENDED_OPENROUTER_MODELS,
+    list_ollama_models,
+)
+from src.profiles import DEFAULT_PROFILE_SLUG, list_editorial_profiles
 from src.publishing import PublishingService, PublishingStore
 from src.publishing.routes import create_publishing_router
 
@@ -37,14 +56,34 @@ class JobConfigPayload(BaseModel):
     whisper_model: str = "./models/medium"
     model: str = DEFAULT_MODEL
     ollama_host: str = DEFAULT_OLLAMA_HOST
-    min_duration: float = Field(default=15.0, ge=3.0, le=600.0)
-    max_duration: float = Field(default=90.0, ge=10.0, le=900.0)
+    min_duration: float = Field(default=15.0, ge=3.0, le=1800.0)
+    max_duration: float = Field(default=90.0, ge=10.0, le=2400.0)
     min_score: int = Field(default=6, ge=1, le=10)
     pad_seconds: float = Field(default=0.5, ge=0.0, le=10.0)
     burn_subtitles: bool = False
     force: bool = False
     from_stage: StageName = "ingest"
     execution_mode: ExecutionMode = "auto_cut"
+    output_mode: OutputMode = "short"
+    video_cut_min_duration: float = Field(default=DEFAULT_VIDEO_CUT_MIN_DURATION, ge=60.0, le=1800.0)
+    video_cut_max_duration: float = Field(default=DEFAULT_VIDEO_CUT_MAX_DURATION, ge=120.0, le=2400.0)
+    short_min_duration: float = Field(default=DEFAULT_SHORT_MIN_DURATION, ge=10.0, le=179.0)
+    short_max_duration: float = Field(default=DEFAULT_SHORT_MAX_DURATION, ge=15.0, le=179.0)
+    framing_mode: FramingMode = "center_crop"
+    llm_provider: LLMProviderName = "ollama"
+    editorial_profile: str = DEFAULT_PROFILE_SLUG
+
+
+class DeriveShortsRequest(BaseModel):
+    framing_mode: FramingMode = "center_crop"
+    short_min_duration: float = Field(default=DEFAULT_SHORT_MIN_DURATION, ge=10.0, le=179.0)
+    short_max_duration: float = Field(default=DEFAULT_SHORT_MAX_DURATION, ge=15.0, le=179.0)
+    min_score: int | None = Field(default=None, ge=1, le=10)
+    execution_mode: ExecutionMode = "review"
+    llm_provider: LLMProviderName | None = None
+    model: str | None = None
+    editorial_profile: str | None = None
+    burn_subtitles: bool | None = None
 
 
 class CreateJobRequest(BaseModel):
@@ -63,7 +102,12 @@ class CuratedCutPayload(BaseModel):
     label: str = "highlight"
     score: int = Field(default=7, ge=1, le=10)
     title: str = "Untitled clip"
+    youtube_title: str | None = None
+    hook: str | None = None
+    description: str | None = None
     reason: str = ""
+    cut_format: Literal["video_cut", "short"] = "short"
+    framing_mode: FramingMode | None = None
     approved: bool = True
     notes: str = ""
 
@@ -132,6 +176,33 @@ def create_app(
     @api.get("/api/health")
     async def health() -> dict[str, Any]:
         return {"status": "ok", **store.active_summary()}
+
+    @api.get("/api/profiles")
+    async def get_editorial_profiles() -> dict[str, Any]:
+        profiles = list_editorial_profiles()
+        return {
+            "default_profile": DEFAULT_PROFILE_SLUG,
+            "profiles": [p.to_summary_dict() for p in profiles],
+        }
+
+    @api.get("/api/llm/options")
+    async def get_llm_options() -> dict[str, Any]:
+        installed_ollama = list_ollama_models(DEFAULT_OLLAMA_HOST)
+        return {
+            "providers": ["ollama", "gemini", "openrouter"],
+            "gemini_configured": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
+            "openrouter_configured": bool(os.environ.get("OPENROUTER_API_KEY", "").strip()),
+            "ollama_models": {
+                "installed": installed_ollama,
+                "recommended": list(RECOMMENDED_OLLAMA_MODELS),
+            },
+            "gemini_models": {
+                "recommended": list(RECOMMENDED_GEMINI_MODELS),
+            },
+            "openrouter_models": {
+                "recommended": list(RECOMMENDED_OPENROUTER_MODELS),
+            },
+        }
 
     @api.get("/api/media")
     async def list_media() -> dict[str, Any]:
@@ -240,6 +311,38 @@ def create_app(
             return store.cancel_job(job_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @api.post("/api/jobs/{job_id}/clips/{clip_name}/derive-shorts", status_code=201)
+    async def derive_shorts(
+        job_id: str,
+        clip_name: str,
+        req: DeriveShortsRequest,
+    ) -> dict[str, Any]:
+        if req.short_max_duration < req.short_min_duration:
+            raise HTTPException(
+                status_code=400,
+                detail="short_max_duration must be greater than or equal to short_min_duration",
+            )
+        try:
+            return store.derive_shorts_job(
+                parent_job_id=job_id,
+                clip_name=clip_name,
+                framing_mode=req.framing_mode,
+                short_min_duration=req.short_min_duration,
+                short_max_duration=req.short_max_duration,
+                min_score=req.min_score,
+                execution_mode=req.execution_mode,
+                llm_provider=req.llm_provider,
+                model=req.model,
+                editorial_profile=req.editorial_profile,
+                burn_subtitles=req.burn_subtitles,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @api.get("/api/jobs/{job_id}/events")
     async def stream_job_events(job_id: str) -> StreamingResponse:

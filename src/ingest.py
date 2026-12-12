@@ -48,6 +48,18 @@ def extract_audio_wav(video_path: Path, output_wav: Path) -> Path:
     return output_wav
 
 
+def preprocess_audio(
+    source_path: Path,
+    output_dir: Path,
+    force: bool = False,
+) -> Path:
+    """Convert audio or extract video audio into a 16kHz mono WAV for fast transcription."""
+    target_wav = output_dir / "audio.wav"
+    if force or not target_wav.exists():
+        extract_audio_wav(source_path, target_wav)
+    return target_wav
+
+
 def ingest_media(
     input_path: Path,
     output_root: Path = Path("output"),
@@ -61,21 +73,9 @@ def ingest_media(
     job_dir = output_root / source.stem
     job_dir.mkdir(parents=True, exist_ok=True)
 
-    if media_type == "audio":
-        return IngestResult(
-            source_path=source,
-            media_type="audio",
-            audio_path=source,
-            output_dir=job_dir,
-        )
-
-    extracted_wav = job_dir / "audio.wav"
-    if force or not extracted_wav.exists():
-        extract_audio_wav(source, extracted_wav)
-
     return IngestResult(
         source_path=source,
-        media_type="video",
-        audio_path=extracted_wav,
+        media_type=media_type,
+        audio_path=source,
         output_dir=job_dir,
     )

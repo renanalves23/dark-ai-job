@@ -35,6 +35,7 @@ def _merge_tags(
     *,
     auto_shorts_tag: bool,
     duration_seconds: float | None,
+    cut_format: str | None = None,
 ) -> list[str]:
     merged: list[str] = []
     seen_lower: set[str] = set()
@@ -48,7 +49,11 @@ def _merge_tags(
             seen_lower.add(key)
             merged.append(cleaned)
 
-    if auto_shorts_tag and duration_seconds is not None and duration_seconds <= 60.0:
+    is_short = (
+        cut_format == "short"
+        or (cut_format is None and duration_seconds is not None and duration_seconds <= 179.0)
+    )
+    if auto_shorts_tag and is_short:
         if "#shorts" not in seen_lower and "shorts" not in seen_lower:
             merged.append("#shorts")
 
@@ -226,6 +231,7 @@ class PublishingService:
         include_subtitles: bool = False,
         captions_path: Path | None = None,
         duration_seconds: float | None = None,
+        cut_format: str | None = None,
     ) -> PublishJobPublic:
         return self._enqueue_upload(
             source_type="clip",
@@ -245,6 +251,7 @@ class PublishingService:
             captions_path=captions_path,
             thumbnail_path=None,
             duration_seconds=duration_seconds,
+            cut_format=cut_format,
         )
 
     def enqueue_local_upload(
@@ -309,6 +316,7 @@ class PublishingService:
         thumbnail_path: Path | None,
         thumbnail_filename: str | None = None,
         duration_seconds: float | None,
+        cut_format: str | None = None,
     ) -> PublishJobPublic:
         if not video_path.is_file():
             raise FileNotFoundError(f"Video file not found: {video_path}")
@@ -333,6 +341,7 @@ class PublishingService:
             defaults.default_tags,
             auto_shorts_tag=defaults.auto_shorts_tag,
             duration_seconds=duration_seconds,
+            cut_format=cut_format,
         )
         effective_description = _apply_description_footer(
             description, defaults.description_footer

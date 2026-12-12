@@ -8,7 +8,7 @@ from pathlib import Path
 import secrets
 import threading
 from typing import Any, Protocol
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 
@@ -198,11 +198,10 @@ class YouTubeProvider:
             "response_type": "code",
             "scope": " ".join(YOUTUBE_SCOPES),
             "access_type": "offline",
-            "prompt": "consent select_account",
-            "include_granted_scopes": "true",
+            "prompt": "select_account consent",
             "state": state,
         }
-        return f"{YOUTUBE_OAUTH_AUTH_URL}?{urlencode(params)}"
+        return f"{YOUTUBE_OAUTH_AUTH_URL}?{urlencode(params, quote_via=quote)}"
 
     def exchange_code(
         self,

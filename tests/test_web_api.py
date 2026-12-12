@@ -97,6 +97,7 @@ def _make_fake_engine(workspace: WorkspacePaths) -> PipelineEngine:
     return PipelineEngine(
         workspace=workspace,
         ingester=fake_ingester,
+        preprocessor=lambda src, output_dir, force=False: output_dir / "audio.wav",
         transcriber=fake_transcriber,
         analyzer=fake_analyzer,
         cutter=fake_cutter,

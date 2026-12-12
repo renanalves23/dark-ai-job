@@ -335,14 +335,19 @@ def create_publishing_router(service: PublishingService, job_store: JobStore) ->
             raise HTTPException(status_code=404, detail="Rendered clip not found")
 
         meta = _load_clip_metadata(job_store, req.job_id, req.clip_name, clip_path)
-        title = req.title if req.title is not None else str(meta.get("title") or clip_path.stem)
+        title = (
+            req.title
+            if req.title is not None
+            else str(meta.get("youtube_title") or meta.get("title") or clip_path.stem)
+        )
         description = (
             req.description
             if req.description is not None
-            else str(meta.get("reason") or "")
+            else str(meta.get("description") or meta.get("reason") or "")
         )
         duration_val = meta.get("duration")
         duration_seconds = float(duration_val) if isinstance(duration_val, (int, float)) else None
+        cut_format = str(meta["cut_format"]) if meta.get("cut_format") else None
 
         srt_candidate = clip_path.with_suffix(".srt")
         captions_path = srt_candidate if (req.include_subtitles and srt_candidate.is_file()) else None
@@ -364,6 +369,7 @@ def create_publishing_router(service: PublishingService, job_store: JobStore) ->
                 include_subtitles=req.include_subtitles,
                 captions_path=captions_path,
                 duration_seconds=duration_seconds,
+                cut_format=cut_format,
             )
             return job.model_dump()
         except FileNotFoundError as exc:

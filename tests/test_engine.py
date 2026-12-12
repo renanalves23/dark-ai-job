@@ -118,6 +118,7 @@ class TestPipelineEngineAndSubtitles(unittest.TestCase):
             engine = PipelineEngine(
                 workspace=workspace,
                 ingester=fake_ingester,
+                preprocessor=lambda src, output_dir, force=False: output_dir / "audio.wav",
                 transcriber=fake_transcriber,
                 analyzer=fake_analyzer,
                 cutter=fake_cutter,
@@ -138,7 +139,7 @@ class TestPipelineEngineAndSubtitles(unittest.TestCase):
             self.assertEqual(result.rendered_clips[0]["title"], "Funny Opening")
 
             stage_events = [e["stage"] for e in events if e["type"] == "stage_started"]
-            self.assertEqual(stage_events, ["ingest", "transcribe", "analyze", "cut"])
+            self.assertEqual(stage_events, ["ingest", "preprocess", "transcribe", "analyze", "cut"])
 
     def test_review_mode_pauses_after_analyze_and_renders_only_approved_adjusted_cuts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -209,6 +210,7 @@ class TestPipelineEngineAndSubtitles(unittest.TestCase):
             engine = PipelineEngine(
                 workspace=workspace,
                 ingester=fake_ingester,
+                preprocessor=lambda src, output_dir, force=False: output_dir / "audio.wav",
                 transcriber=fake_transcriber,
                 analyzer=fake_analyzer,
                 cutter=fake_cutter,
@@ -279,6 +281,7 @@ class TestPipelineEngineAndSubtitles(unittest.TestCase):
             engine = PipelineEngine(
                 workspace=workspace,
                 ingester=fake_ingester,
+                preprocessor=lambda src, output_dir, force=False: output_dir / "audio.wav",
                 transcriber=fake_transcriber,
                 analyzer=lambda *a, **kw: (Path("c.json"), []),
                 cutter=fake_cutter,

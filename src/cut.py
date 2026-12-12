@@ -89,22 +89,27 @@ def _escape_ffmpeg_subtitles_path(path: Path) -> str:
 
 def _run_cancellable_ffmpeg(
     cmd: list[str],
+    output_path: Path,
     should_cancel: Callable[[], bool] | None = None,
 ) -> None:
     if should_cancel and should_cancel():
         raise JobCancelledError("Job cancelled before cutting clip")
 
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-    )
-    try:
+    import tempfile
+
+    with tempfile.TemporaryFile() as stderr_fh:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=stderr_fh,
+        )
         while True:
             ret = proc.poll()
             if ret is not None:
                 if ret != 0:
-                    stderr_text = (proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else "").strip()
+                    stderr_fh.seek(0)
+                    stderr_text = stderr_fh.read().decode("utf-8", errors="replace").strip()
+                    output_path.unlink(missing_ok=True)
                     raise subprocess.CalledProcessError(ret, cmd, stderr=stderr_text)
                 return
             if should_cancel and should_cancel():
@@ -113,11 +118,9 @@ def _run_cancellable_ffmpeg(
                     proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     proc.kill()
+                output_path.unlink(missing_ok=True)
                 raise JobCancelledError("Job cancelled while encoding clip")
             time.sleep(0.15)
-    finally:
-        if proc.stderr:
-            proc.stderr.close()
 
 
 def cut_clips(
@@ -128,11 +131,16 @@ def cut_clips(
     pad_seconds: float = 0.5,
     burn_subtitles: bool = False,
     srt_path: Path | None = None,
+    default_framing_mode: str = "center_crop",
+    parent_job_id: str | None = None,
+    parent_clip_name: str | None = None,
     on_progress: Callable[[float, str], None] | None = None,
     on_clip_created: Callable[[int, int, Path, dict[str, Any]], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    ffmpeg_runner: Callable[[list[str], Path, Callable[[], bool] | None], None] | None = None,
 ) -> list[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
+    runner = ffmpeg_runner or _run_cancellable_ffmpeg
 
     ext = ".mp4" if media_type == "video" else ".mp3"
     written: list[Path] = []
@@ -151,9 +159,19 @@ def cut_clips(
         end = float(cut["end"]) + pad_seconds
         duration = max(0.1, end - start)
 
+        cut_format = "video_cut" if cut.get("cut_format") == "video_cut" else (
+            "short" if cut.get("cut_format") == "short" else "video_cut"
+        )
+        framing_mode = (
+            str(cut.get("framing_mode") or default_framing_mode)
+            if cut_format == "short"
+            else None
+        )
+
         label = slugify(str(cut.get("label", "highlight")), max_length=16)
         title = slugify(str(cut.get("title", "clip")))
-        base_name = f"{idx:02d}_{label}_{title}"
+        format_prefix = "short_" if cut_format == "short" else ""
+        base_name = f"{idx:02d}_{format_prefix}{label}_{title}"
         clip_path = output_dir / f"{base_name}{ext}"
 
         if on_progress and total > 0:
@@ -172,13 +190,39 @@ def cut_clips(
         ]
 
         if media_type == "video":
+            subtitle_filter = ""
             if srt_raw:
                 shifted_srt = shift_srt_for_window(srt_raw, window_start=start, window_end=end)
                 if shifted_srt:
                     clip_srt_path = output_dir / f"{base_name}.srt"
                     clip_srt_path.write_text(shifted_srt, encoding="utf-8")
                     escaped_srt = _escape_ffmpeg_subtitles_path(clip_srt_path)
-                    cmd += ["-vf", f"subtitles='{escaped_srt}'"]
+                    subtitle_filter = f"subtitles='{escaped_srt}'"
+
+            if cut_format == "short" and framing_mode == "blur_background":
+                bg_chain = "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:5[bg]"
+                fg_chain = "[0:v]scale=1080:-2:force_original_aspect_ratio=decrease[fg]"
+                if subtitle_filter:
+                    overlay_chain = f"[bg][fg]overlay=(W-w)/2:(H-h)/2,{subtitle_filter}[vout]"
+                else:
+                    overlay_chain = "[bg][fg]overlay=(W-w)/2:(H-h)/2[vout]"
+                cmd += [
+                    "-filter_complex",
+                    f"{bg_chain};{fg_chain};{overlay_chain}",
+                    "-map",
+                    "[vout]",
+                    "-map",
+                    "0:a?",
+                ]
+            else:
+                vf_filters: list[str] = []
+                if cut_format == "short":
+                    vf_filters.append("crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale=1080:1920:flags=lanczos")
+                if subtitle_filter:
+                    vf_filters.append(subtitle_filter)
+                if vf_filters:
+                    cmd += ["-vf", ",".join(vf_filters)]
+
             cmd += [
                 "-c:v",
                 "libx264",
@@ -195,9 +239,10 @@ def cut_clips(
             cmd += ["-c:a", "libmp3lame", "-q:a", "2"]
 
         cmd.append(str(clip_path))
-        _run_cancellable_ffmpeg(cmd, should_cancel=should_cancel)
+        runner(cmd, clip_path, should_cancel)
 
-        meta_payload = {
+        raw_title = str(cut.get("title", "")).strip()
+        meta_payload: dict[str, Any] = {
             "clip_file": clip_path.name,
             "source_file": source_path.name,
             "start": round(float(cut["start"]), 2),
@@ -205,9 +250,22 @@ def cut_clips(
             "duration": round(float(cut.get("duration", float(cut["end"]) - float(cut["start"]))), 2),
             "label": cut.get("label", "highlight"),
             "score": cut.get("score", 0),
-            "title": cut.get("title", ""),
+            "title": raw_title,
+            "youtube_title": str(cut.get("youtube_title") or raw_title).strip(),
+            "hook": str(cut.get("hook", "")).strip(),
+            "description": str(cut.get("description", "")).strip(),
             "reason": cut.get("reason", ""),
+            "cut_format": cut_format,
         }
+        if framing_mode:
+            meta_payload["framing_mode"] = framing_mode
+        resolved_parent_job = cut.get("parent_job_id") or parent_job_id
+        resolved_parent_clip = cut.get("parent_clip_name") or parent_clip_name
+        if resolved_parent_job:
+            meta_payload["parent_job_id"] = str(resolved_parent_job)
+        if resolved_parent_clip:
+            meta_payload["parent_clip_name"] = str(resolved_parent_clip)
+
         meta_path = output_dir / f"{base_name}.json"
         meta_path.write_text(
             json.dumps(meta_payload, indent=2, ensure_ascii=False),

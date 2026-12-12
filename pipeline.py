@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 from src.analyze import DEFAULT_MODEL, DEFAULT_OLLAMA_HOST
@@ -12,6 +13,11 @@ from src.engine import (
     find_input_audios,
     find_matching_video,
 )
+
+# Ensure Homebrew is in PATH for ffmpeg and other tools
+HOMEBREW_PATH = "/opt/homebrew/bin"
+if HOMEBREW_PATH not in os.environ.get("PATH", ""):
+    os.environ["PATH"] = f"{HOMEBREW_PATH}:{os.environ.get('PATH', '')}"
 
 __all__ = [
     "STAGES",
@@ -90,8 +96,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--min-duration",
         type=float,
-        default=15.0,
-        help="Duração mínima do corte em segundos (padrão: 15).",
+        default=6.0,
+        help="Duração mínima do corte em segundos (padrão: 6).",
     )
     parser.add_argument(
         "--max-duration",
@@ -102,8 +108,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--min-score",
         type=int,
-        default=6,
-        help="Nota mínima da IA (1-10) para manter o corte (padrão: 6).",
+        default=4,
+        help="Nota mínima da IA (1-10) para manter o corte (padrão: 4).",
     )
     parser.add_argument(
         "--pad",
@@ -115,11 +121,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--burn-subs",
         action="store_true",
         help="Queima as legendas (.srt) deslocadas por clipe nos vídeos cortados.",
-    )
-    parser.add_argument(
-        "--review",
-        action="store_true",
-        help="Para após a análise (awaiting_review) gerando feedback.json para curadoria antes do corte.",
     )
     return parser
 
@@ -143,7 +144,7 @@ def process_item(input_path: Path, args: argparse.Namespace) -> None:
         burn_subtitles=args.burn_subs,
         force=args.force,
         from_stage=args.from_stage,
-        execution_mode="review" if getattr(args, "review", False) else "auto_cut",
+        execution_mode="auto_cut",
     )
 
     def print_cli_event(event: dict) -> None:
