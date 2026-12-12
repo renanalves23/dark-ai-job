@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Eye, Play, Scissors, X } from 'lucide-react'
+import { Check, Eye, Film, Play, Scissors, Smartphone, X } from 'lucide-react'
 import { clsx } from 'clsx'
-import type { CuratedCut, Job } from '../types/domain'
+import type { CuratedCut, CutFormat, FramingMode, Job } from '../types/domain'
 import { formatTimestamp } from '../utils/formatters'
 
 const LABEL_BADGE_MAP: Record<string, string> = {
@@ -10,6 +10,11 @@ const LABEL_BADGE_MAP: Record<string, string> = {
   story: 'bg-purple-500/20 text-purple-400 border-purple-500/30',
   controversial: 'bg-red-500/20 text-red-400 border-red-500/30',
   highlight: 'bg-cyber-500/20 text-cyber-400 border-cyber-500/30',
+}
+
+const FORMAT_BADGE_MAP: Record<CutFormat, string> = {
+  video_cut: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+  short: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
 }
 
 interface CutReviewStudioProps {
@@ -26,6 +31,7 @@ export default function CutReviewStudio({
   onSubmitReview,
 }: CutReviewStudioProps) {
   const [draftCuts, setDraftCuts] = useState<CuratedCut[]>(job.curated_cuts)
+  const [formatFilter, setFormatFilter] = useState<'all' | CutFormat>('all')
   const [burnSubs, setBurnSubs] = useState<boolean>(job.config.burn_subtitles)
   const [padSeconds, setPadSeconds] = useState<number>(job.config.pad_seconds)
   const [previewWindow, setPreviewWindow] = useState<{ start: number; end: number } | null>(null)
@@ -38,9 +44,12 @@ export default function CutReviewStudio({
     setDraftCuts(job.curated_cuts)
     setBurnSubs(job.config.burn_subtitles)
     setPadSeconds(job.config.pad_seconds)
+    setFormatFilter('all')
   }, [job.job_id, job.curated_cuts, job.config.burn_subtitles, job.config.pad_seconds])
 
   const approvedCount = draftCuts.filter((c) => c.approved).length
+  const videoCutCount = draftCuts.filter((c) => (c.cut_format ?? 'short') === 'video_cut').length
+  const shortCount = draftCuts.filter((c) => (c.cut_format ?? 'short') === 'short').length
   const isVideoPreview = job.media_type === 'video'
 
   const updateCut = (index: number, patch: Partial<CuratedCut>) => {
@@ -92,7 +101,9 @@ export default function CutReviewStudio({
               CUT CURATION STUDIO ({approvedCount}/{draftCuts.length} APPROVED)
             </h2>
             <p className="text-xs text-void-400">
-              Preview source media, fine-tune start/end timestamps &amp; titles, then render clips.
+              {job.parent_clip_name
+                ? `Job filho derivando Shorts de: ${job.parent_clip_name}`
+                : 'Preview source media, refine timestamps, YouTube titles & framing before rendering.'}
             </p>
           </div>
         </div>
@@ -129,6 +140,33 @@ export default function CutReviewStudio({
         </div>
       </div>
 
+      {/* Format Filter Tabs */}
+      {videoCutCount > 0 && shortCount > 0 && (
+        <div className="px-5 pt-3 flex items-center gap-2">
+          {(
+            [
+              { key: 'all', label: `Todos (${draftCuts.length})` },
+              { key: 'video_cut', label: `Vídeos Corte 16:9 (${videoCutCount})` },
+              { key: 'short', label: `Shorts 9:16 (${shortCount})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setFormatFilter(tab.key)}
+              className={clsx(
+                'px-3 py-1.5 rounded-lg text-xs font-mono border transition-colors',
+                formatFilter === tab.key
+                  ? 'bg-cyber-500/20 text-cyber-400 border-cyber-500/40 font-bold'
+                  : 'bg-void-900/60 text-void-400 border-void-700 hover:text-void-200',
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Source Media Player for Cut Verification */}
       <div className="p-5 border-b border-void-700/50 bg-void-950/60">
         {isVideoPreview ? (
@@ -159,9 +197,14 @@ export default function CutReviewStudio({
       </div>
 
       {/* Editable Cut Cards */}
-      <div className="p-5 space-y-3 max-h-[520px] overflow-y-auto">
+      <div className="p-5 space-y-3 max-h-[560px] overflow-y-auto">
         {draftCuts.map((cut, idx) => {
+          const cutFormat: CutFormat = cut.cut_format === 'video_cut' ? 'video_cut' : 'short'
+          if (formatFilter !== 'all' && cutFormat !== formatFilter) {
+            return null
+          }
           const badgeStyle = LABEL_BADGE_MAP[cut.label] ?? LABEL_BADGE_MAP.highlight
+          const formatStyle = FORMAT_BADGE_MAP[cutFormat]
           const duration = Math.max(0, cut.adjusted_end - cut.adjusted_start)
 
           return (
@@ -192,13 +235,34 @@ export default function CutReviewStudio({
 
                   <input
                     type="text"
-                    value={cut.title}
-                    onChange={(e) => updateCut(idx, { title: e.target.value })}
+                    value={cut.youtube_title ?? cut.title}
+                    onChange={(e) =>
+                      updateCut(idx, { title: e.target.value, youtube_title: e.target.value })
+                    }
                     className="input-field py-1.5 px-3 text-sm font-bold flex-1"
+                    placeholder="Título estilo YouTube..."
                   />
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={clsx(
+                      'px-2.5 py-0.5 rounded-full text-[11px] font-mono border uppercase inline-flex items-center gap-1',
+                      formatStyle,
+                    )}
+                  >
+                    {cutFormat === 'video_cut' ? (
+                      <>
+                        <Film className="w-3 h-3" />
+                        <span>16:9</span>
+                      </>
+                    ) : (
+                      <>
+                        <Smartphone className="w-3 h-3" />
+                        <span>Short 9:16</span>
+                      </>
+                    )}
+                  </span>
                   <span
                     className={clsx(
                       'px-2.5 py-0.5 rounded-full text-xs font-mono border uppercase',
@@ -221,9 +285,14 @@ export default function CutReviewStudio({
                 </div>
               </div>
 
-              <p className="text-xs text-void-400">{cut.reason}</p>
+              {cut.hook && (
+                <p className="text-xs text-cyber-300 font-mono">
+                  Hook: <span className="text-void-200 font-sans">{cut.hook}</span>
+                </p>
+              )}
+              <p className="text-xs text-void-400">{cut.description || cut.reason}</p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 text-xs font-mono">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-1 text-xs font-mono">
                 <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-void-900/70 border border-void-700">
                   <span className="text-void-400">START (s)</span>
                   <input
@@ -234,7 +303,7 @@ export default function CutReviewStudio({
                     onChange={(e) =>
                       updateCut(idx, { adjusted_start: Math.max(0, Number(e.target.value)) })
                     }
-                    className="w-24 bg-void-800 border border-void-600 rounded px-2 py-1 text-right text-cyber-400"
+                    className="w-20 bg-void-800 border border-void-600 rounded px-2 py-1 text-right text-cyber-400"
                   />
                 </div>
 
@@ -248,14 +317,31 @@ export default function CutReviewStudio({
                     onChange={(e) =>
                       updateCut(idx, { adjusted_end: Math.max(0, Number(e.target.value)) })
                     }
-                    className="w-24 bg-void-800 border border-void-600 rounded px-2 py-1 text-right text-cyber-400"
+                    className="w-20 bg-void-800 border border-void-600 rounded px-2 py-1 text-right text-cyber-400"
                   />
                 </div>
 
                 <div className="flex items-center justify-between p-2 rounded-lg bg-void-900/70 border border-void-700">
-                  <span className="text-void-400">DURATION</span>
+                  <span className="text-void-400">DUR</span>
                   <span className="text-void-100 font-bold">{duration.toFixed(1)}s</span>
                 </div>
+
+                {cutFormat === 'short' ? (
+                  <select
+                    value={cut.framing_mode ?? 'blur_background'}
+                    onChange={(e) =>
+                      updateCut(idx, { framing_mode: e.target.value as FramingMode })
+                    }
+                    className="p-2 rounded-lg bg-void-900/70 border border-void-700 text-void-200 text-xs"
+                  >
+                    <option value="blur_background">9:16 Blur</option>
+                    <option value="center_crop">9:16 Crop</option>
+                  </select>
+                ) : (
+                  <div className="flex items-center justify-center p-2 rounded-lg bg-void-900/70 border border-void-700 text-blue-300">
+                    16:9 Original
+                  </div>
+                )}
               </div>
             </div>
           )

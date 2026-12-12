@@ -2,27 +2,46 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   cancelActiveJob,
   createJob,
+  deriveShortsFromClip,
+  fetchEditorialProfiles,
   fetchHealth,
   fetchJobs,
+  fetchLLMOptions,
   fetchMedia,
   submitCuratedReview,
   subscribeJobEvents,
   uploadMediaFile,
 } from '../api/client'
-import type { CuratedCut, Job, JobConfig, SourceMediaItem } from '../types/domain'
+import type {
+  CuratedCut,
+  EditorialProfileSummary,
+  Job,
+  JobConfig,
+  LLMOptionsResponse,
+  RenderedClip,
+  SourceMediaItem,
+} from '../types/domain'
 
 export const DEFAULT_CONFIG: JobConfig = {
   whisper_model: './models/medium',
   model: 'llama3.1:8b',
   ollama_host: 'http://localhost:11434',
-  min_duration: 15,
-  max_duration: 90,
+  min_duration: 30,
+  max_duration: 179,
   min_score: 6,
   pad_seconds: 0.5,
   burn_subtitles: false,
   force: false,
   from_stage: 'ingest',
   execution_mode: 'review',
+  output_mode: 'video_cut',
+  video_cut_min_duration: 300,
+  video_cut_max_duration: 1500,
+  short_min_duration: 30,
+  short_max_duration: 179,
+  framing_mode: 'blur_background',
+  llm_provider: 'ollama',
+  editorial_profile: 'podcast-comedia-br',
 }
 
 export function useDashboard() {
@@ -32,6 +51,8 @@ export function useDashboard() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
   const [config, setConfig] = useState<JobConfig>(DEFAULT_CONFIG)
+  const [profiles, setProfiles] = useState<EditorialProfileSummary[]>([])
+  const [llmOptions, setLlmOptions] = useState<LLMOptionsResponse | null>(null)
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
   const [uiError, setUiError] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
@@ -55,14 +76,21 @@ export function useDashboard() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [, media, loadedJobs] = await Promise.all([
+      const [, media, loadedJobs, profilesRes, llmRes] = await Promise.all([
         fetchHealth(),
         fetchMedia(),
         fetchJobs(),
+        fetchEditorialProfiles().catch(() => ({
+          default_profile: 'podcast-comedia-br',
+          profiles: [],
+        })),
+        fetchLLMOptions().catch(() => null),
       ])
       setIsConnected(true)
       setMediaItems(media)
       setJobs(loadedJobs)
+      setProfiles(profilesRes.profiles)
+      if (llmRes) setLlmOptions(llmRes)
       setActiveJobId((prev) => prev ?? loadedJobs[0]?.job_id ?? null)
       setSelectedMedia((prev) => {
         if (prev) {
@@ -209,6 +237,29 @@ export function useDashboard() {
     [activeJobId, upsertJob],
   )
 
+  const handleDeriveShorts = useCallback(
+    async (clip: RenderedClip) => {
+      if (!activeJobId) return
+      setUiError(null)
+      try {
+        const childJob = await deriveShortsFromClip(activeJobId, clip.name, {
+          framing_mode: config.framing_mode,
+          short_min_duration: config.short_min_duration,
+          short_max_duration: config.short_max_duration,
+          execution_mode: config.execution_mode,
+          llm_provider: config.llm_provider,
+          model: config.model,
+          editorial_profile: config.editorial_profile,
+        })
+        upsertJob(childJob)
+        setActiveJobId(childJob.job_id)
+      } catch (err) {
+        setUiError(err instanceof Error ? err.message : 'Failed to derive Shorts from clip')
+      }
+    },
+    [activeJobId, config, upsertJob],
+  )
+
   const updateConfigField = useCallback(
     <K extends keyof JobConfig>(key: K, value: JobConfig[K]) => {
       setConfig((prev) => ({ ...prev, [key]: value }))
@@ -233,6 +284,8 @@ export function useDashboard() {
     activeJobId,
     setActiveJobId,
     config,
+    profiles,
+    llmOptions,
     updateConfigField,
     uploadProgress,
     uiError,
@@ -243,6 +296,7 @@ export function useDashboard() {
     handleStartJob,
     handleCancelJob,
     handleSubmitReview,
+    handleDeriveShorts,
     clearActiveJobLogs,
   }
 }

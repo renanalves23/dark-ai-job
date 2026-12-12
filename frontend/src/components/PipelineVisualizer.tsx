@@ -28,8 +28,14 @@ const STAGES: StageDescriptor[] = [
   {
     id: 'ingest',
     name: 'INGEST',
-    desc: 'Media detection, video pairing & 16kHz mono WAV extraction',
-    steps: ['Detect media format', 'Pair video stem', 'Extract WAV (FFmpeg)'],
+    desc: 'Media detection, video pairing & workspace setup',
+    steps: ['Detect media format', 'Pair video stem', 'Prepare output directory'],
+  },
+  {
+    id: 'preprocess',
+    name: 'PREPROCESS',
+    desc: 'Convert audio or extract video audio to 16kHz mono WAV',
+    steps: ['Check cached audio.wav', 'Downsample to 16kHz mono', 'Save intermediate WAV'],
   },
   {
     id: 'transcribe',
@@ -53,6 +59,7 @@ const STAGES: StageDescriptor[] = [
 
 const STAGE_ICONS = {
   ingest: FileAudio,
+  preprocess: Zap,
   transcribe: Mic,
   analyze: BrainCircuit,
   cut: Scissors,

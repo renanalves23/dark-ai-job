@@ -1,8 +1,16 @@
 export type MediaCategory = 'audio' | 'video'
 
-export type StageName = 'ingest' | 'transcribe' | 'analyze' | 'cut'
+export type StageName = 'ingest' | 'preprocess' | 'transcribe' | 'analyze' | 'cut'
 
 export type ExecutionMode = 'auto_cut' | 'review'
+
+export type CutFormat = 'video_cut' | 'short'
+
+export type OutputMode = 'video_cut' | 'short' | 'both'
+
+export type FramingMode = 'center_crop' | 'blur_background'
+
+export type LLMProviderName = 'ollama' | 'gemini' | 'openrouter'
 
 export type JobStatus =
   | 'queued'
@@ -25,6 +33,27 @@ export interface SourceMediaItem {
   stream_url: string
 }
 
+export interface EditorialProfileSummary {
+  slug: string
+  title: string
+}
+
+export interface LLMOptionsResponse {
+  providers: LLMProviderName[]
+  gemini_configured: boolean
+  openrouter_configured?: boolean
+  ollama_models: {
+    installed: string[]
+    recommended: string[]
+  }
+  gemini_models: {
+    recommended: string[]
+  }
+  openrouter_models?: {
+    recommended: string[]
+  }
+}
+
 export interface JobConfig {
   whisper_model: string
   model: string
@@ -37,6 +66,24 @@ export interface JobConfig {
   force: boolean
   from_stage: StageName
   execution_mode: ExecutionMode
+  output_mode: OutputMode
+  video_cut_min_duration: number
+  video_cut_max_duration: number
+  short_min_duration: number
+  short_max_duration: number
+  framing_mode: FramingMode
+  llm_provider: LLMProviderName
+  editorial_profile: string
+}
+
+export interface DeriveShortsPayload {
+  framing_mode: FramingMode
+  short_min_duration: number
+  short_max_duration: number
+  execution_mode: ExecutionMode
+  llm_provider?: LLMProviderName
+  model?: string
+  editorial_profile?: string
 }
 
 export interface LogEntry {
@@ -60,7 +107,12 @@ export interface CandidateCut {
   label: CutLabel | string
   score: number
   title: string
+  youtube_title?: string
+  hook?: string
+  description?: string
   reason: string
+  cut_format?: CutFormat
+  framing_mode?: FramingMode
 }
 
 export interface CuratedCut extends CandidateCut {
@@ -81,7 +133,14 @@ export interface RenderedClip {
   label: CutLabel | string
   score: number
   title: string
+  youtube_title?: string
+  hook?: string
+  description?: string
   reason: string
+  cut_format?: CutFormat
+  framing_mode?: FramingMode
+  parent_job_id?: string | null
+  parent_clip_name?: string | null
   stream_url: string
   download_url: string
 }
@@ -106,6 +165,8 @@ export interface Job {
   created_at: number
   updated_at: number
   error: string | null
+  parent_job_id?: string | null
+  parent_clip_name?: string | null
 }
 
 export interface HealthResponse {

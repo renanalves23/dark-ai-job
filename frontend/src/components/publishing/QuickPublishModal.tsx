@@ -25,8 +25,14 @@ export default function QuickPublishModal({
   const [accounts, setAccounts] = useState<ConnectedAccount[]>([])
   const [loadingAccounts, setLoadingAccounts] = useState(true)
   const [accountId, setAccountId] = useState('')
-  const [title, setTitle] = useState(clip.title)
-  const [description, setDescription] = useState(clip.reason)
+  const initialTitle = clip.youtube_title || clip.title
+  const baseDescription = clip.description || clip.reason
+  const initialDescription = clip.parent_clip_name
+    ? `${baseDescription}\n\nCorte completo: ${clip.parent_clip_name}`.trim()
+    : baseDescription
+
+  const [title, setTitle] = useState(initialTitle)
+  const [description, setDescription] = useState(initialDescription)
   const [privacy, setPrivacy] = useState<PrivacyStatus>('private')
   const [includeSubtitles, setIncludeSubtitles] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -101,7 +107,8 @@ export default function QuickPublishModal({
             </div>
             <div>
               <h3 className="font-bold text-void-50 text-sm">
-                Publicação Rápida no YouTube
+                Publicação Rápida no YouTube{' '}
+                {clip.cut_format === 'short' ? '(Short 9:16)' : '(Vídeo Corte 16:9)'}
               </h3>
               <p className="text-[11px] font-mono text-void-400">{clip.name}</p>
             </div>

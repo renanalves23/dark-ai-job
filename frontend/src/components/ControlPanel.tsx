@@ -3,27 +3,46 @@ import {
   ChevronDown,
   ChevronUp,
   Eye,
+  Film,
+  Layers,
   Play,
   Settings,
   SlidersHorizontal,
+  Smartphone,
+  Sparkles,
   Square,
   Zap,
 } from 'lucide-react'
 import { clsx } from 'clsx'
 import type {
+  EditorialProfileSummary,
   ExecutionMode,
+  FramingMode,
   JobConfig,
   JobStatus,
+  LLMOptionsResponse,
+  LLMProviderName,
+  OutputMode,
   SourceMediaItem,
   StageName,
 } from '../types/domain'
 
-const MODEL_OPTIONS = [
-  { value: 'llama3.1:8b', label: 'Llama 3.1 8B', desc: 'Balanced quality & speed' },
-  { value: 'qwen2.5:7b', label: 'Qwen 2.5 7B', desc: 'Fast, strong JSON reasoning' },
-  { value: 'qwen2.5:3b', label: 'Qwen 2.5 3B', desc: 'Ultra fast local model' },
-  { value: 'mistral:7b', label: 'Mistral 7B', desc: 'General purpose 7B' },
-  { value: 'llama3.1:70b', label: 'Llama 3.1 70B', desc: 'Maximum quality (heavy)' },
+const FALLBACK_OLLAMA_MODELS = [
+  'gemma3:12b',
+  'qwen2.5:14b',
+  'llama3.1:8b',
+  'qwen2.5:7b',
+]
+
+const FALLBACK_GEMINI_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+]
+
+const FALLBACK_OPENROUTER_MODELS = [
+  'meta-llama/llama-3.3-70b-instruct:free',
+  'deepseek/deepseek-chat-v3-0324:free',
+  'google/gemini-2.5-flash',
 ]
 
 const WHISPER_MODELS = [
@@ -37,14 +56,27 @@ const WHISPER_MODELS = [
 
 const STAGE_OPTIONS: { value: StageName; label: string }[] = [
   { value: 'ingest', label: '1. Ingest (Full Run)' },
-  { value: 'transcribe', label: '2. Transcribe (Reuse Audio)' },
-  { value: 'analyze', label: '3. Analyze (Reuse Cached Transcript)' },
-  { value: 'cut', label: '4. Cut Only (Reuse Cached Cuts)' },
+  { value: 'preprocess', label: '2. Preprocess (16kHz Audio)' },
+  { value: 'transcribe', label: '3. Transcribe (Reuse Audio)' },
+  { value: 'analyze', label: '4. Analyze (Reuse Cached Transcript)' },
+  { value: 'cut', label: '5. Cut Only (Reuse Cached Cuts)' },
+]
+
+const OUTPUT_MODE_OPTIONS: {
+  value: OutputMode
+  label: string
+  sublabel: string
+}[] = [
+  { value: 'video_cut', label: 'Vídeo Corte', sublabel: '16:9 • 5-25m' },
+  { value: 'short', label: 'Shorts', sublabel: '9:16 • 30-179s' },
+  { value: 'both', label: 'Ambos', sublabel: '16:9 + 9:16' },
 ]
 
 interface ControlPanelProps {
   activeStatus: JobStatus | null
   config: JobConfig
+  profiles: EditorialProfileSummary[]
+  llmOptions: LLMOptionsResponse | null
   selectedMedia: SourceMediaItem | null
   onConfigChange: <K extends keyof JobConfig>(key: K, value: JobConfig[K]) => void
   onStart: () => Promise<void>
@@ -54,6 +86,8 @@ interface ControlPanelProps {
 export default function ControlPanel({
   activeStatus,
   config,
+  profiles,
+  llmOptions,
   selectedMedia,
   onConfigChange,
   onStart,
@@ -68,6 +102,55 @@ export default function ControlPanel({
     onConfigChange('execution_mode', mode)
   }
 
+  const handleProviderChange = (provider: LLMProviderName) => {
+    onConfigChange('llm_provider', provider)
+    if (provider === 'gemini') {
+      const nextModel = llmOptions?.gemini_models.recommended[0] ?? 'gemini-2.5-flash'
+      onConfigChange('model', nextModel)
+    } else if (provider === 'openrouter') {
+      const nextModel =
+        llmOptions?.openrouter_models?.recommended[0] ?? FALLBACK_OPENROUTER_MODELS[0]
+      onConfigChange('model', nextModel)
+    } else {
+      const nextModel =
+        llmOptions?.ollama_models.installed[0] ??
+        llmOptions?.ollama_models.recommended[0] ??
+        'llama3.1:8b'
+      onConfigChange('model', nextModel)
+    }
+  }
+
+  const ollamaChoices = Array.from(
+    new Set([
+      ...(llmOptions?.ollama_models.installed ?? []),
+      ...(llmOptions?.ollama_models.recommended ?? FALLBACK_OLLAMA_MODELS),
+      ...(config.llm_provider === 'ollama' ? [config.model] : []),
+    ]),
+  )
+
+  const geminiChoices = Array.from(
+    new Set([
+      ...(llmOptions?.gemini_models.recommended ?? FALLBACK_GEMINI_MODELS),
+      ...(config.llm_provider === 'gemini' ? [config.model] : []),
+    ]),
+  )
+
+  const openrouterChoices = Array.from(
+    new Set([
+      ...(llmOptions?.openrouter_models?.recommended ?? FALLBACK_OPENROUTER_MODELS),
+      ...(config.llm_provider === 'openrouter' ? [config.model] : []),
+    ]),
+  )
+
+  const modelChoices =
+    config.llm_provider === 'gemini'
+      ? geminiChoices
+      : config.llm_provider === 'openrouter'
+        ? openrouterChoices
+        : ollamaChoices
+  const showVideoCutSliders = config.output_mode === 'video_cut' || config.output_mode === 'both'
+  const showShortControls = config.output_mode === 'short' || config.output_mode === 'both'
+
   return (
     <div className="panel panel-glow">
       <div className="p-5 border-b border-void-700/50 space-y-4">
@@ -78,7 +161,7 @@ export default function ControlPanel({
             </div>
             <div>
               <h3 className="font-bold text-void-50">MISSION CONTROL</h3>
-              <p className="text-xs text-void-500 font-mono">EXECUTION &amp; CURATION</p>
+              <p className="text-xs text-void-500 font-mono">DUAL FORMAT &amp; CURATION</p>
             </div>
           </div>
 
@@ -90,6 +173,40 @@ export default function ControlPanel({
             {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             <span>{showAdvanced ? 'LESS' : 'CONFIG'}</span>
           </button>
+        </div>
+
+        {/* Output Format Selector: Video Cut vs Shorts vs Both */}
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-mono text-void-400 uppercase tracking-wider">
+            Formato de Saída
+          </p>
+          <div className="grid grid-cols-3 gap-1.5 p-1 bg-void-800/70 rounded-xl border border-void-700">
+            {OUTPUT_MODE_OPTIONS.map((opt) => {
+              const active = config.output_mode === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onConfigChange('output_mode', opt.value)}
+                  className={clsx(
+                    'flex flex-col items-center justify-center py-2 px-2 rounded-lg text-xs font-mono transition-all',
+                    active
+                      ? 'bg-cyber-500/20 text-cyber-400 border border-cyber-500/40 font-bold'
+                      : 'text-void-400 hover:text-void-200',
+                  )}
+                >
+                  <span className="flex items-center gap-1">
+                    {opt.value === 'video_cut' && <Film className="w-3.5 h-3.5" />}
+                    {opt.value === 'short' && <Smartphone className="w-3.5 h-3.5" />}
+                    {opt.value === 'both' && <Layers className="w-3.5 h-3.5" />}
+                    <span>{opt.label}</span>
+                  </span>
+                  <span className="text-[10px] opacity-75">{opt.sublabel}</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         {/* Mode Switcher: Review Mode vs Auto-Cut Mode */}
@@ -123,12 +240,6 @@ export default function ControlPanel({
             <span>AUTO-CUT</span>
           </button>
         </div>
-
-        <p className="text-xs text-void-400">
-          {config.execution_mode === 'review'
-            ? 'Pauses after AI analysis so you can preview, trim, and approve cuts before FFmpeg renders clips.'
-            : 'Runs all 4 stages unattended and renders every cut above minimum score.'}
-        </p>
 
         {/* Action Buttons */}
         <div className="flex gap-3">
@@ -164,12 +275,91 @@ export default function ControlPanel({
         <div className="p-5 space-y-4">
           <div className="flex items-center gap-2 text-xs font-mono text-void-400 uppercase tracking-wider">
             <Settings className="w-4 h-4 text-cyber-400" />
-            <span>Pipeline Parameters</span>
+            <span>Editorial &amp; AI Settings</span>
           </div>
 
+          {/* Editorial Profile */}
           <div className="space-y-1.5">
             <label className="flex justify-between text-xs font-mono text-void-400">
-              <span>OLLAMA MODEL</span>
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-cyber-400" />
+                <span>PERFIL EDITORIAL</span>
+              </span>
+              <span className="text-cyber-400">{config.editorial_profile}</span>
+            </label>
+            <select
+              value={config.editorial_profile}
+              disabled={isBusy}
+              onChange={(e) => onConfigChange('editorial_profile', e.target.value)}
+              className="input-field py-2 text-sm"
+            >
+              {profiles.length > 0 ? (
+                profiles.map((p) => (
+                  <option key={p.slug} value={p.slug}>
+                    {p.title} ({p.slug}.md)
+                  </option>
+                ))
+              ) : (
+                <option value="podcast-comedia-br">
+                  Podcast &amp; Comédia Brasil (podcast-comedia-br.md)
+                </option>
+              )}
+            </select>
+          </div>
+
+          {/* Hybrid LLM Provider */}
+          <div className="space-y-1.5">
+            <label className="flex justify-between text-xs font-mono text-void-400">
+              <span>PROVEDOR DE IA</span>
+              <span className="text-void-300 uppercase">{config.llm_provider}</span>
+            </label>
+            <div className="grid grid-cols-3 gap-1.5 p-1 bg-void-800/70 rounded-xl border border-void-700">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleProviderChange('ollama')}
+                className={clsx(
+                  'py-1.5 px-2 rounded-lg text-xs font-mono transition-all',
+                  config.llm_provider === 'ollama'
+                    ? 'bg-cyber-500/20 text-cyber-400 border border-cyber-500/40 font-bold'
+                    : 'text-void-400 hover:text-void-200',
+                )}
+              >
+                Ollama
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleProviderChange('gemini')}
+                className={clsx(
+                  'py-1.5 px-2 rounded-lg text-xs font-mono transition-all',
+                  config.llm_provider === 'gemini'
+                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 font-bold'
+                    : 'text-void-400 hover:text-void-200',
+                )}
+              >
+                Gemini {llmOptions?.gemini_configured ? '✓' : '(env)'}
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleProviderChange('openrouter')}
+                className={clsx(
+                  'py-1.5 px-2 rounded-lg text-xs font-mono transition-all',
+                  config.llm_provider === 'openrouter'
+                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40 font-bold'
+                    : 'text-void-400 hover:text-void-200',
+                )}
+              >
+                OpenRouter {llmOptions?.openrouter_configured ? '✓' : '(env)'}
+              </button>
+            </div>
+          </div>
+
+          {/* Model Selector */}
+          <div className="space-y-1.5">
+            <label className="flex justify-between text-xs font-mono text-void-400">
+              <span>MODELO ({config.llm_provider.toUpperCase()})</span>
               <span className="text-cyber-400">{config.model}</span>
             </label>
             <select
@@ -178,12 +368,184 @@ export default function ControlPanel({
               onChange={(e) => onConfigChange('model', e.target.value)}
               className="input-field py-2 text-sm"
             >
-              {MODEL_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label} — {opt.desc}
+              {modelChoices.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                  {llmOptions?.ollama_models.installed.includes(m) ? ' (instalado)' : ''}
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Framing Mode for Shorts */}
+          {showShortControls && (
+            <div className="space-y-1.5">
+              <label className="flex justify-between text-xs font-mono text-void-400">
+                <span>ENQUADRAMENTO SHORTS (9:16)</span>
+              </label>
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-void-800/70 rounded-xl border border-void-700">
+                {(
+                  [
+                    { value: 'blur_background', label: '16:9 + Fundo Blur' },
+                    { value: 'center_crop', label: 'Crop Central 9:16' },
+                  ] as { value: FramingMode; label: string }[]
+                ).map((preset) => (
+                  <button
+                    key={preset.value}
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => onConfigChange('framing_mode', preset.value)}
+                    className={clsx(
+                      'py-1.5 px-2 rounded-lg text-[11px] font-mono transition-all',
+                      config.framing_mode === preset.value
+                        ? 'bg-cyber-500/20 text-cyber-400 border border-cyber-500/40 font-bold'
+                        : 'text-void-400 hover:text-void-200',
+                    )}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Duration Sliders per Format */}
+          {showVideoCutSliders && (
+            <div className="p-3 rounded-xl bg-void-900/60 border border-void-700/60 space-y-2.5">
+              <div className="flex items-center justify-between text-[11px] font-mono">
+                <span className="text-blue-400 font-bold">VÍDEO CORTE (16:9)</span>
+                <span className="text-void-400">Modo adaptativo ativo</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="flex justify-between text-xs font-mono text-void-400">
+                    <span>MIN</span>
+                    <span className="text-void-200">
+                      {Math.round(config.video_cut_min_duration / 60)} min
+                    </span>
+                  </label>
+                  <input
+                    type="range"
+                    min={180}
+                    max={900}
+                    step={60}
+                    disabled={isBusy}
+                    value={config.video_cut_min_duration}
+                    onChange={(e) =>
+                      onConfigChange('video_cut_min_duration', Number(e.target.value))
+                    }
+                    className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="flex justify-between text-xs font-mono text-void-400">
+                    <span>MAX</span>
+                    <span className="text-void-200">
+                      {Math.round(config.video_cut_max_duration / 60)} min
+                    </span>
+                  </label>
+                  <input
+                    type="range"
+                    min={300}
+                    max={1800}
+                    step={60}
+                    disabled={isBusy}
+                    value={config.video_cut_max_duration}
+                    onChange={(e) =>
+                      onConfigChange('video_cut_max_duration', Number(e.target.value))
+                    }
+                    className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {showShortControls && (
+            <div className="p-3 rounded-xl bg-void-900/60 border border-void-700/60 space-y-2.5">
+              <div className="flex items-center justify-between text-[11px] font-mono">
+                <span className="text-purple-400 font-bold">YOUTUBE SHORTS (9:16)</span>
+                <span className="text-void-400">Teto 179s</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="flex justify-between text-xs font-mono text-void-400">
+                    <span>MIN</span>
+                    <span className="text-void-200">{config.short_min_duration}s</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={15}
+                    max={90}
+                    step={5}
+                    disabled={isBusy}
+                    value={config.short_min_duration}
+                    onChange={(e) => {
+                      const v = Number(e.target.value)
+                      onConfigChange('short_min_duration', v)
+                      onConfigChange('min_duration', v)
+                    }}
+                    className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="flex justify-between text-xs font-mono text-void-400">
+                    <span>MAX</span>
+                    <span className="text-void-200">{config.short_max_duration}s</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={30}
+                    max={179}
+                    step={1}
+                    disabled={isBusy}
+                    value={config.short_max_duration}
+                    onChange={(e) => {
+                      const v = Number(e.target.value)
+                      onConfigChange('short_max_duration', v)
+                      onConfigChange('max_duration', v)
+                    }}
+                    className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="space-y-1">
+              <label className="flex justify-between text-xs font-mono text-void-400">
+                <span>MIN SCORE</span>
+                <span className="text-cyber-400">{config.min_score}/10</span>
+              </label>
+              <input
+                type="range"
+                min={1}
+                max={10}
+                step={1}
+                disabled={isBusy}
+                value={config.min_score}
+                onChange={(e) => onConfigChange('min_score', Number(e.target.value))}
+                className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="flex justify-between text-xs font-mono text-void-400">
+                <span>PADDING</span>
+                <span className="text-void-200">{config.pad_seconds.toFixed(1)}s</span>
+              </label>
+              <input
+                type="range"
+                min={0}
+                max={5}
+                step={0.5}
+                disabled={isBusy}
+                value={config.pad_seconds}
+                onChange={(e) => onConfigChange('pad_seconds', Number(e.target.value))}
+                className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
+              />
+            </div>
           </div>
 
           <div className="space-y-1.5">
@@ -220,76 +582,6 @@ export default function ControlPanel({
                 </option>
               ))}
             </select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div className="space-y-1">
-              <label className="flex justify-between text-xs font-mono text-void-400">
-                <span>MIN DUR</span>
-                <span className="text-void-200">{config.min_duration}s</span>
-              </label>
-              <input
-                type="range"
-                min={5}
-                max={60}
-                step={5}
-                disabled={isBusy}
-                value={config.min_duration}
-                onChange={(e) => onConfigChange('min_duration', Number(e.target.value))}
-                className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="flex justify-between text-xs font-mono text-void-400">
-                <span>MAX DUR</span>
-                <span className="text-void-200">{config.max_duration}s</span>
-              </label>
-              <input
-                type="range"
-                min={30}
-                max={240}
-                step={15}
-                disabled={isBusy}
-                value={config.max_duration}
-                onChange={(e) => onConfigChange('max_duration', Number(e.target.value))}
-                className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="flex justify-between text-xs font-mono text-void-400">
-                <span>MIN SCORE</span>
-                <span className="text-cyber-400">{config.min_score}/10</span>
-              </label>
-              <input
-                type="range"
-                min={1}
-                max={10}
-                step={1}
-                disabled={isBusy}
-                value={config.min_score}
-                onChange={(e) => onConfigChange('min_score', Number(e.target.value))}
-                className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="flex justify-between text-xs font-mono text-void-400">
-                <span>PADDING</span>
-                <span className="text-void-200">{config.pad_seconds.toFixed(1)}s</span>
-              </label>
-              <input
-                type="range"
-                min={0}
-                max={5}
-                step={0.5}
-                disabled={isBusy}
-                value={config.pad_seconds}
-                onChange={(e) => onConfigChange('pad_seconds', Number(e.target.value))}
-                className="w-full h-2 bg-void-800 rounded-lg appearance-none accent-cyber-500"
-              />
-            </div>
           </div>
 
           <div className="space-y-2 pt-2 border-t border-void-700/50">

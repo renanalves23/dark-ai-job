@@ -35,6 +35,8 @@ export default function App() {
     activeJobId,
     setActiveJobId,
     config,
+    profiles,
+    llmOptions,
     updateConfigField,
     uploadProgress,
     uiError,
@@ -45,6 +47,7 @@ export default function App() {
     handleStartJob,
     handleCancelJob,
     handleSubmitReview,
+    handleDeriveShorts,
     clearActiveJobLogs,
   } = useDashboard()
 
@@ -197,6 +200,7 @@ export default function App() {
               <ClipGallery
                 clips={activeJob.rendered_clips}
                 onPublishClip={(clip) => setPublishClipTarget(clip)}
+                onDeriveShorts={handleDeriveShorts}
               />
             )}
 
@@ -211,6 +215,8 @@ export default function App() {
             <ControlPanel
               activeStatus={activeJob?.status ?? null}
               config={config}
+              profiles={profiles}
+              llmOptions={llmOptions}
               selectedMedia={selectedMedia}
               onConfigChange={updateConfigField}
               onStart={handleStartJob}

@@ -1,8 +1,11 @@
 import type {
   CuratedCut,
+  DeriveShortsPayload,
+  EditorialProfileSummary,
   HealthResponse,
   Job,
   JobConfig,
+  LLMOptionsResponse,
   MediaCategory,
   SourceMediaItem,
 } from '../types/domain'
@@ -31,6 +34,20 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export async function fetchHealth(): Promise<HealthResponse> {
   return requestJson<HealthResponse>('/api/health')
+}
+
+export async function fetchEditorialProfiles(): Promise<{
+  default_profile: string
+  profiles: EditorialProfileSummary[]
+}> {
+  return requestJson<{
+    default_profile: string
+    profiles: EditorialProfileSummary[]
+  }>('/api/profiles')
+}
+
+export async function fetchLLMOptions(): Promise<LLMOptionsResponse> {
+  return requestJson<LLMOptionsResponse>('/api/llm/options')
 }
 
 export async function fetchMedia(): Promise<SourceMediaItem[]> {
@@ -119,6 +136,21 @@ export async function cancelActiveJob(jobId: string): Promise<Job> {
   return requestJson<Job>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
     method: 'POST',
   })
+}
+
+export async function deriveShortsFromClip(
+  jobId: string,
+  clipName: string,
+  payload: DeriveShortsPayload,
+): Promise<Job> {
+  return requestJson<Job>(
+    `/api/jobs/${encodeURIComponent(jobId)}/clips/${encodeURIComponent(clipName)}/derive-shorts`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  )
 }
 
 export function subscribeJobEvents(
